@@ -31,6 +31,8 @@ func NewLocal(dir string) (*Local, error) {
 type Staged struct {
 	Hash string
 	Size int64
+	// Head is the first bytes of the content, used to detect its real type.
+	Head []byte
 	tmp  string
 }
 
@@ -43,13 +45,26 @@ func (l *Local) Stage(r io.Reader) (*Staged, error) {
 	}
 	defer tmp.Close()
 
+	head := make([]byte, 512)
+	n, err := io.ReadFull(r, head)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		os.Remove(tmp.Name())
+		return nil, err
+	}
+	head = head[:n]
+
 	h := sha256.New()
-	size, err := io.Copy(io.MultiWriter(tmp, h), r)
+	w := io.MultiWriter(tmp, h)
+	if _, err := w.Write(head); err != nil {
+		os.Remove(tmp.Name())
+		return nil, err
+	}
+	rest, err := io.Copy(w, r)
 	if err != nil {
 		os.Remove(tmp.Name())
 		return nil, err
 	}
-	return &Staged{Hash: hex.EncodeToString(h.Sum(nil)), Size: size, tmp: tmp.Name()}, nil
+	return &Staged{Hash: hex.EncodeToString(h.Sum(nil)), Size: int64(n) + rest, Head: head, tmp: tmp.Name()}, nil
 }
 
 // Commit moves a staged upload to its final, hash-named location.
@@ -72,9 +87,14 @@ func (l *Local) Open(hash string) (*os.File, error) {
 	return os.Open(filepath.Join(l.dir, hash))
 }
 
+// Remove deletes stored bytes. A blob that is already gone is not an error.
 func (l *Local) Remove(hash string) error {
 	if !hashPattern.MatchString(hash) {
 		return errors.New("invalid blob hash")
 	}
-	return os.Remove(filepath.Join(l.dir, hash))
+	err := os.Remove(filepath.Join(l.dir, hash))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
 }

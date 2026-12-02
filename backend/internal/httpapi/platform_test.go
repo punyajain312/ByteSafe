@@ -1,0 +1,112 @@
+package httpapi_test
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/punyajain312/bytesafe/backend/internal/db"
+	"github.com/punyajain312/bytesafe/backend/internal/httpapi"
+	"github.com/punyajain312/bytesafe/backend/migrations"
+)
+
+func withLimits(l httpapi.Limits) func(*options) {
+	return func(o *options) { o.limits = &l }
+}
+
+var relaxed = httpapi.Limit{Burst: 1000, Every: time.Millisecond}
+
+func TestRateLimitOnAuthRoutes(t *testing.T) {
+	a := newApp(t, withLimits(httpapi.Limits{
+		API:   relaxed,
+		Auth:  httpapi.Limit{Burst: 3, Every: time.Hour},
+		Login: relaxed,
+	}))
+	login := func() result {
+		return a.req("POST", "/auth/login").json(map[string]string{"email": "x@example.com", "password": "wrong-password"}).do()
+	}
+	for i := range 3 {
+		login().expect("attempt "+strconv.Itoa(i+1), http.StatusUnauthorized)
+	}
+	blocked := login().expect("attempt 4", http.StatusTooManyRequests)
+	eq(t, "code", blocked.errorCode(), "rate_limited")
+	if secs, err := strconv.Atoi(blocked.Header.Get("Retry-After")); err != nil || secs < 1 {
+		t.Errorf("Retry-After = %q, want a positive number of seconds", blocked.Header.Get("Retry-After"))
+	}
+	// The limit is shared by all auth routes, and does not touch other routes.
+	a.req("POST", "/auth/signup").json(map[string]string{"name": "a", "email": "a@example.com", "password": password}).do().
+		expect("signup while limited", http.StatusTooManyRequests)
+	a.req("GET", "/public/files").do().expect("non-auth route", http.StatusOK)
+}
+
+func TestLoginLimitIsPerAccount(t *testing.T) {
+	a := newApp(t, withLimits(httpapi.Limits{
+		API:   relaxed,
+		Auth:  relaxed,
+		Login: httpapi.Limit{Burst: 2, Every: time.Hour},
+	}))
+	a.signup("alice")
+	a.signup("bob")
+	try := func(email, pass string) result {
+		return a.req("POST", "/auth/login").json(map[string]string{"email": email, "password": pass}).do()
+	}
+	try("alice@example.com", "guess-1").expect("guess 1", http.StatusUnauthorized)
+	try("ALICE@example.com ", "guess-2").expect("guess 2 (same account, different spelling)", http.StatusUnauthorized)
+	try("alice@example.com", password).expect("even the right password is held back", http.StatusTooManyRequests)
+	try("bob@example.com", password).expect("other accounts are unaffected", http.StatusOK)
+}
+
+func TestRateLimitUsesTrustedProxyHop(t *testing.T) {
+	a := newApp(t,
+		withLimits(httpapi.Limits{API: httpapi.Limit{Burst: 2, Every: time.Hour}, Auth: relaxed, Login: relaxed}),
+		func(o *options) { o.trustedHops = 1 },
+	)
+	get := func(forwardedFor string) int {
+		return a.req("GET", "/public/files").header("X-Forwarded-For", forwardedFor).do().Status
+	}
+	// One trusted proxy: the client is the last entry. Entries a client adds
+	// on the left are ignored, so faking them does not dodge the limit.
+	eq(t, "client A, 1st", get("203.0.113.7"), http.StatusOK)
+	eq(t, "client A, 2nd, with a forged prefix", get("1.1.1.1, 203.0.113.7"), http.StatusOK)
+	eq(t, "client A, 3rd, another forged prefix", get("2.2.2.2, 203.0.113.7"), http.StatusTooManyRequests)
+	eq(t, "client B has its own budget", get("198.51.100.9"), http.StatusOK)
+}
+
+func TestCORS(t *testing.T) {
+	a := newApp(t)
+	pre := a.req("OPTIONS", "/files").header("Origin", testAppURL).header("Access-Control-Request-Method", "POST").do().
+		expect("preflight from our frontend", http.StatusNoContent)
+	eq(t, "allow origin", pre.Header.Get("Access-Control-Allow-Origin"), testAppURL)
+	eq(t, "allow credentials", pre.Header.Get("Access-Control-Allow-Credentials"), "true")
+
+	other := a.req("GET", "/public/files").header("Origin", "https://evil.example").do().expect("request from another origin", http.StatusOK)
+	eq(t, "no CORS headers for other origins", other.Header.Get("Access-Control-Allow-Origin"), "")
+}
+
+func TestRoutingAndErrorShape(t *testing.T) {
+	a := newApp(t)
+	a.req("GET", "/healthz").do().expect("health", http.StatusOK)
+	a.req("GET", "/auth/login").do().expect("wrong method", http.StatusMethodNotAllowed)
+
+	missing := a.req("GET", "/nope").do().expect("unknown route", http.StatusNotFound)
+	eq(t, "error code", missing.errorCode(), "not_found")
+	eq(t, "content type", missing.Header.Get("Content-Type"), "application/json; charset=utf-8")
+	if missing.Header.Get("X-Request-ID") == "" {
+		t.Error("response has no X-Request-ID")
+	}
+	eq(t, "cache-control", missing.Header.Get("Cache-Control"), "no-store")
+
+	bad := a.req("POST", "/auth/login")
+	bad.body = http.NoBody
+	bad.header("Content-Type", "application/json").do().expect("empty JSON body", http.StatusBadRequest)
+}
+
+func TestMigrationsAreIdempotent(t *testing.T) {
+	a := newApp(t)
+	if err := db.Migrate(context.Background(), a.db, migrations.FS); err != nil {
+		t.Fatalf("second migrate run: %v", err)
+	}
+	eq(t, "recorded migrations", a.count(`SELECT COUNT(*) FROM schema_migrations`), 7)
+}

@@ -1,126 +1,140 @@
+// Package models holds the data shapes shared by the store, service and HTTP layers.
 package models
 
 import "time"
 
-type Credentials struct {
-	Name     string `json:"name"`
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
+const (
+	RoleUser  = "user"
+	RoleAdmin = "admin"
+
+	VisibilityPrivate = "private"
+	VisibilityPublic  = "public"
+	VisibilityShared  = "shared" // a copy another user shared with you
+)
 
 type User struct {
-	ID           string
-	Name         string
-	Email        string
-	PasswordHash string
-	Role         string
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Email        string    `json:"email"`
+	Role         string    `json:"role"`
+	CreatedAt    time.Time `json:"created_at"`
+	PasswordHash string    `json:"-"` // never serialised
 }
 
 type File struct {
-	ID         string   `json:"id"`
-	Filename   string   `json:"filename"`
-	MimeType   string   `json:"mime_type"`
-	Size       int64    `json:"size"`
-	CreatedAt  string   `json:"created_at"`
-	Hash       string   `json:"hash"`
-	RefCount   int      `json:"ref_count"`
-	Visibility string   `json:"visibility"`
-	SharedWith []string `json:"shared_with,omitempty"`
-	Uploader   string   `json:"uploader,omitempty"`
+	ID         string    `json:"id"`
+	Filename   string    `json:"filename"`
+	MimeType   string    `json:"mime_type"`
+	Size       int64     `json:"size"`
+	Visibility string    `json:"visibility"`
+	CreatedAt  time.Time `json:"created_at"`
+	// ShareID is set when the file is public; it is the id used in the public link.
+	ShareID       *string `json:"share_id"`
+	DownloadCount int     `json:"download_count"`
+	// SharedBy is set on copies that another user shared with the caller.
+	SharedBy *string `json:"shared_by"`
+	// SharedWithCount is how many users the owner has shared this file with.
+	SharedWithCount int `json:"shared_with_count"`
 }
 
-type FileBlob struct {
-	ID          string
-	Hash        string
-	RefCount    int
-	StoragePath string
+type FileFilter struct {
+	Query      string // matches part of the filename
+	Kind       string // image | video | audio | document | archive | other
+	Visibility string
+	Sort       string // name | size | date
+	Desc       bool
+	Limit      int
+	Offset     int
+}
+
+type Page[T any] struct {
+	Items    []T `json:"items"`
+	Total    int `json:"total"`
+	Page     int `json:"page"`
+	PageSize int `json:"page_size"`
+}
+
+// Blob is what the server needs to send a stored file back to a client.
+type Blob struct {
+	Filename string
+	MimeType string
+	Hash     string
 }
 
 type UploadResult struct {
-	Hash         string `json:"hash"`
+	ID           string `json:"id"`
 	Filename     string `json:"filename"`
-	Deduplicated bool   `json:"deduplicated"` // true when identical content was already stored
+	Size         int64  `json:"size"`
+	Deduplicated bool   `json:"deduplicated"` // identical content was already stored
 }
 
-type Share struct {
-	ID            string `json:"id"`
-	FileID        string `json:"file_id,omitempty"`
-	FolderID      string `json:"folder_id,omitempty"`
-	OwnerID       string `json:"owner_id"`
-	Visibility    string `json:"visibility"` // private, public, restricted
-	SharedWith    string `json:"shared_with,omitempty"`
-	DownloadCount int    `json:"download_count"`
-	CreatedAt     string `json:"created_at"`
+type Recipient struct {
+	Email    string    `json:"email"`
+	Name     string    `json:"name"`
+	SharedAt time.Time `json:"shared_at"`
 }
 
-type ShareRequest struct {
-	FileID     string `json:"file_id,omitempty"`
-	FolderID   string `json:"folder_id,omitempty"`
-	Visibility string `json:"visibility"`
-	SharedWith string `json:"shared_with,omitempty"`
-}
-
-// PublicFile maps to a row in the public_files table (plus joined info)
 type PublicFile struct {
-	ID            string    `json:"id"`
-	FileID        string    `json:"file_id"`
-	OwnerID       string    `json:"owner_id"`
+	ShareID       string    `json:"share_id"`
+	Filename      string    `json:"filename"`
+	MimeType      string    `json:"mime_type"`
+	Size          int64     `json:"size"`
 	OwnerName     string    `json:"owner_name"`
-	Filename      string    `json:"filename,omitempty"`  // from files join
-	MimeType      string    `json:"mime_type,omitempty"` // from files join
-	Size          int64     `json:"size,omitempty"`      // from files join
+	DownloadCount int       `json:"download_count"`
+	SharedAt      time.Time `json:"shared_at"`
+}
+
+// StorageStats shows what deduplication saves.
+// LogicalBytes is the sum of file sizes; PhysicalBytes counts each distinct
+// blob once, which is what is actually kept on disk.
+type StorageStats struct {
+	FileCount     int   `json:"file_count"`
+	LogicalBytes  int64 `json:"logical_bytes"`
+	PhysicalBytes int64 `json:"physical_bytes"`
+	SavedBytes    int64 `json:"saved_bytes"`
+	PublicCount   int   `json:"public_count"`
+	SharedCount   int   `json:"shared_with_me_count"`
+}
+
+type AdminUser struct {
+	User
+	FileCount    int   `json:"file_count"`
+	StorageBytes int64 `json:"storage_bytes"`
+}
+
+type AdminFile struct {
+	ID            string    `json:"id"`
+	Filename      string    `json:"filename"`
+	MimeType      string    `json:"mime_type"`
+	Size          int64     `json:"size"`
+	Visibility    string    `json:"visibility"`
+	OwnerID       string    `json:"owner_id"`
+	OwnerEmail    string    `json:"owner_email"`
 	DownloadCount int       `json:"download_count"`
 	CreatedAt     time.Time `json:"created_at"`
 }
 
-type PublicStats struct {
-	FileID        string `json:"file_id"`
-	DownloadCount int    `json:"download_count"`
+type DayCount struct {
+	Day   string `json:"day"` // YYYY-MM-DD
+	Count int    `json:"count"`
+	Bytes int64  `json:"bytes"`
 }
 
-type AdminFile struct {
-	ID            string    `db:"id" json:"id"`
-	Filename      string    `db:"filename" json:"filename"`
-	UploaderEmail string    `db:"uploader_email" json:"uploader_email"`
-	Size          int64     `db:"size" json:"size"`
-	MimeType      string    `db:"mime_type" json:"mime_type"`
-	CreatedAt     time.Time `db:"created_at" json:"created_at"`
-	DownloadCount int       `db:"download_count" json:"download_count"`
+type KindCount struct {
+	Kind  string `json:"kind"`
+	Count int    `json:"count"`
+	Bytes int64  `json:"bytes"`
 }
 
 type AdminStats struct {
-	TotalFiles     int `db:"total_files" json:"total_files"`
-	TotalDownloads int `db:"total_downloads" json:"total_downloads"`
-}
-
-type AdminCredentials struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
-
-// Minimal admin user struct (from DB)
-type AdminUser struct {
-	ID    string `db:"id" json:"id"`
-	Name  string `db:"name" json:"name"`
-	Email string `db:"email" json:"email"`
-	Role  string `db:"role" json:"role"`
-}
-
-type PartialPublic struct {
-	ID              string    `db:"id" json:"id"`
-	FileID          string    `db:"file_id" json:"file_id"`
-	SharedWithEmail string    `db:"shared_with_email" json:"shared_with_email"`
-	CreatedAt       time.Time `db:"created_at" json:"created_at"`
-}
-
-type BulkActionRequest struct {
-	FileIDs []string `json:"file_ids"`
-	Action  string   `json:"action"` // "delete" | "public" | "private"
-}
-
-// Download is what the server needs to send a stored file back to a client.
-type Download struct {
-	Filename string
-	MimeType string
-	Hash     string
+	UserCount      int         `json:"user_count"`
+	FileCount      int         `json:"file_count"`
+	BlobCount      int         `json:"blob_count"`
+	LogicalBytes   int64       `json:"logical_bytes"`
+	PhysicalBytes  int64       `json:"physical_bytes"`
+	SavedBytes     int64       `json:"saved_bytes"`
+	PublicCount    int         `json:"public_count"`
+	TotalDownloads int         `json:"total_downloads"`
+	UploadsByDay   []DayCount  `json:"uploads_by_day"` // last 30 days, oldest first
+	ByKind         []KindCount `json:"by_kind"`
 }

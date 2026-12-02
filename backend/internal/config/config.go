@@ -1,5 +1,5 @@
-// Package config reads all runtime settings from environment variables.
-// Nothing secret is ever hardcoded: the server refuses to start without them.
+// Package config reads every runtime setting from environment variables.
+// Nothing secret is hardcoded: the server refuses to start without them.
 package config
 
 import (
@@ -8,18 +8,36 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
-	DSN            string
-	Port           string
-	JWTSecret      []byte
+	DSN       string
+	Port      string
+	JWTSecret []byte
+
 	UploadDir      string
-	PublicBaseURL  string   // base URL of this API, used to build share links
-	AllowedOrigins []string // CORS allow-list
 	MaxUploadBytes int64
-	AdminEmail     string // optional: bootstrap an admin account at startup
-	AdminPassword  string
+
+	// AppURL is the public URL of the frontend. It is used to build share
+	// links and to decide which origin may call cookie-authenticated routes.
+	AppURL         string
+	AllowedOrigins []string
+
+	AccessTokenTTL  time.Duration
+	RefreshTokenTTL time.Duration
+	CookieSecure    bool
+	// CookieSameSiteNone is needed only when the frontend and the API are on
+	// different sites. Behind a same-origin proxy it stays false (Lax).
+	CookieSameSiteNone bool
+
+	// TrustedProxies is how many reverse proxies sit in front of the server.
+	// It decides which X-Forwarded-For entry is the real client address.
+	TrustedProxies   int
+	RateLimitEnabled bool
+
+	AdminEmail    string // optional: create or reset an admin at startup
+	AdminPassword string
 }
 
 func Load() (Config, error) {
@@ -28,8 +46,12 @@ func Load() (Config, error) {
 		Port:          getenv("PORT", "8080"),
 		JWTSecret:     []byte(os.Getenv("JWT_SECRET")),
 		UploadDir:     getenv("UPLOAD_DIR", "uploads"),
+		AppURL:        strings.TrimRight(getenv("APP_URL", "http://localhost:5173"), "/"),
 		AdminEmail:    os.Getenv("ADMIN_EMAIL"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+
+		AccessTokenTTL:  15 * time.Minute,
+		RefreshTokenTTL: 30 * 24 * time.Hour,
 	}
 
 	if cfg.DSN == "" {
@@ -40,20 +62,29 @@ func Load() (Config, error) {
 		return cfg, errors.New("JWT_SECRET must be set and at least 32 characters long")
 	}
 
-	cfg.PublicBaseURL = strings.TrimRight(getenv("PUBLIC_BASE_URL", "http://localhost:"+cfg.Port), "/")
-
-	for _, o := range strings.Split(getenv("ALLOWED_ORIGINS", "http://localhost:5173"), ",") {
-		if o = strings.TrimSpace(o); o != "" {
+	cfg.AllowedOrigins = []string{cfg.AppURL}
+	for _, o := range strings.Split(os.Getenv("ALLOWED_ORIGINS"), ",") {
+		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o != "" && o != cfg.AppURL {
 			cfg.AllowedOrigins = append(cfg.AllowedOrigins, o)
 		}
 	}
 
-	mb, err := strconv.ParseInt(getenv("MAX_UPLOAD_MB", "20"), 10, 64)
-	if err != nil || mb <= 0 {
-		return cfg, fmt.Errorf("MAX_UPLOAD_MB must be a positive number")
+	mb, err := positiveInt("MAX_UPLOAD_MB", 25)
+	if err != nil {
+		return cfg, err
 	}
-	cfg.MaxUploadBytes = mb << 20
+	cfg.MaxUploadBytes = int64(mb) << 20
 
+	if cfg.TrustedProxies, err = nonNegativeInt("TRUSTED_PROXIES", 0); err != nil {
+		return cfg, err
+	}
+
+	cfg.CookieSecure = getbool("COOKIE_SECURE", strings.HasPrefix(cfg.AppURL, "https://"))
+	cfg.CookieSameSiteNone = getbool("COOKIE_SAMESITE_NONE", false)
+	cfg.RateLimitEnabled = getbool("RATE_LIMIT_ENABLED", true)
+	if cfg.CookieSameSiteNone && !cfg.CookieSecure {
+		return cfg, errors.New("COOKIE_SAMESITE_NONE requires COOKIE_SECURE (browsers reject SameSite=None cookies without Secure)")
+	}
 	return cfg, nil
 }
 
@@ -62,4 +93,32 @@ func getenv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func getbool(key string, fallback bool) bool {
+	v, err := strconv.ParseBool(os.Getenv(key))
+	if err != nil {
+		return fallback
+	}
+	return v
+}
+
+func positiveInt(key string, fallback int) (int, error) {
+	n, err := nonNegativeInt(key, fallback)
+	if err == nil && n == 0 {
+		err = fmt.Errorf("%s must be greater than zero", key)
+	}
+	return n, err
+}
+
+func nonNegativeInt(key string, fallback int) (int, error) {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("%s must be a non-negative whole number", key)
+	}
+	return n, nil
 }
