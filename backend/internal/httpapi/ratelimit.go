@@ -57,11 +57,24 @@ type rateLimiter struct {
 	limit    Limit
 	mu       sync.Mutex
 	visitors map[string]*visitor
+	// backstop is a looser limit keyed on the address that cannot be forged.
+	// See API.addresses.
+	backstop *rateLimiter
 }
+
+// backstopFactor is how much more a single connecting address may do than a
+// single client. It must be generous: every visitor who comes through the
+// frontend shares a handful of connecting addresses (the frontend host's).
+const backstopFactor = 20
 
 func newRateLimiter(ctx context.Context, limit Limit) *rateLimiter {
 	rl := &rateLimiter{limit: limit, visitors: make(map[string]*visitor)}
+	rl.backstop = &rateLimiter{
+		limit:    Limit{Burst: limit.Burst * backstopFactor, Every: limit.Every / backstopFactor},
+		visitors: make(map[string]*visitor),
+	}
 	go rl.cleanupLoop(ctx)
+	go rl.backstop.cleanupLoop(ctx)
 	return rl
 }
 
@@ -112,14 +125,22 @@ func writeRateLimited(w http.ResponseWriter, retryAfter time.Duration) {
 	writeErrorBody(w, http.StatusTooManyRequests, "rate_limited", "Too many requests. Please wait a moment and try again.")
 }
 
-// limitByIP is middleware that applies rl per client IP.
+// limitByIP is middleware that applies rl per client, and its looser
+// backstop per connecting address.
 func (a *API) limitByIP(rl *rateLimiter) middleware {
 	return func(next http.Handler) http.Handler {
 		if rl == nil {
 			return next
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if ok, retryAfter := rl.allow(a.clientIP(r)); !ok {
+			client, peer := a.addresses(r)
+			if peer != client {
+				if ok, retryAfter := rl.backstop.allow(peer); !ok {
+					writeRateLimited(w, retryAfter)
+					return
+				}
+			}
+			if ok, retryAfter := rl.allow(client); !ok {
 				writeRateLimited(w, retryAfter)
 				return
 			}

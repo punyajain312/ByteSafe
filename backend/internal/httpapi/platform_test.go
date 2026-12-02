@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"testing"
@@ -85,6 +86,47 @@ func TestRateLimitUsesTrustedProxyHop(t *testing.T) {
 	eq(t, "direct caller, 1st", get("192.0.2.50, 104.23.216.31, 10.25.84.5"), http.StatusOK)
 	eq(t, "direct caller, 2nd", get("192.0.2.50, 104.23.9.9, 10.9.9.9"), http.StatusOK)
 	eq(t, "direct caller, 3rd", get("192.0.2.50, 104.23.216.31, 10.25.84.5"), http.StatusTooManyRequests)
+}
+
+// What the live deployment actually does: the frontend host sometimes passes
+// a forged X-Forwarded-For straight through, but always sets its own header.
+func TestRateLimitIgnoresForgedForwardingThroughFrontend(t *testing.T) {
+	a := newApp(t,
+		withLimits(httpapi.Limits{API: httpapi.Limit{Burst: 2, Every: time.Hour}, Auth: relaxed, Session: relaxed, Login: relaxed}),
+		func(o *options) { o.trustedHops = 4 },
+	)
+	get := func(forged, real string) int {
+		return a.req("GET", "/public/files").
+			header("X-Forwarded-For", forged+", 3.6.38.247, 104.23.160.190, 10.30.40.187").
+			header("X-Vercel-Proxied-For", real).do().Status
+	}
+	eq(t, "1st", get("10.9.8.1", "203.0.113.7"), http.StatusOK)
+	eq(t, "2nd, different forged address", get("10.9.8.2", "203.0.113.7"), http.StatusOK)
+	eq(t, "3rd, different forged address", get("10.9.8.3", "203.0.113.7"), http.StatusTooManyRequests)
+	eq(t, "another visitor", get("10.9.8.3", "198.51.100.9"), http.StatusOK)
+}
+
+// Someone calling the API host directly can forge every client header. They
+// get a bigger budget that way, but the address that connected to our first
+// proxy cannot be forged, and it has a cap too.
+func TestRateLimitBackstopForDirectCallers(t *testing.T) {
+	a := newApp(t,
+		withLimits(httpapi.Limits{API: httpapi.Limit{Burst: 2, Every: time.Hour}, Auth: relaxed, Session: relaxed, Login: relaxed}),
+		func(o *options) { o.trustedHops = 4 },
+	)
+	// "forged, attacker's real IP, Cloudflare, Render-internal"
+	get := func(i int) int {
+		return a.req("GET", "/public/files").
+			header("X-Forwarded-For", fmt.Sprintf("10.0.%d.%d, 192.0.2.66, 104.23.216.31, 10.25.84.5", i/250, i%250)).
+			header("X-Vercel-Proxied-For", fmt.Sprintf("172.16.%d.%d", i/250, i%250)).do().Status
+	}
+	const backstop = 2 * 20 // burst times the backstop factor
+	for i := range backstop {
+		if code := get(i); code != http.StatusOK {
+			t.Fatalf("request %d with a fresh forged address: got %d, want 200", i+1, code)
+		}
+	}
+	eq(t, "request past the backstop", get(backstop), http.StatusTooManyRequests)
 }
 
 func TestCORS(t *testing.T) {

@@ -192,40 +192,75 @@ func (a *API) requireAdmin(next http.Handler) http.Handler {
 	})
 }
 
-// clientIP returns the address rate limits are keyed on.
+// frontendClientHeader is set by the frontend's host (Vercel) on requests it
+// forwards to the API. Sampling the live deployment showed it is the one
+// header Vercel always overwrites; X-Forwarded-For is sometimes passed
+// through exactly as the browser sent it.
+const frontendClientHeader = "X-Vercel-Proxied-For"
+
+// addresses works out who a request is from, for rate limiting.
 //
-// X-Forwarded-For is a list each proxy appends to: "client, proxy1, proxy2".
-// Anything a client sends in that header arrives at the left end, so the left
-// side cannot be trusted. With TrustedProxies = n, the client is the n-th
-// entry from the right: the address the outermost proxy we rely on reported.
+// X-Forwarded-For is a list each proxy appends to, so only its right-hand end
+// can be believed. With TrustedProxies = n, the n-th entry from the right is
+// where the client is expected. In production the chain is
+// browser -> Vercel -> Cloudflare -> Render, the header arrives as
+// "browser, Vercel, Cloudflare, Render-internal", and n is 4.
 //
-// In production the chain is browser -> Vercel -> Cloudflare -> Render, and
-// the header arrives as "browser, Vercel, Cloudflare, Render-internal", so
-// n is 4. (Vercel replaces whatever the browser sent, so entry 4 is real.)
+// Two addresses come back:
 //
-// If there are fewer entries than expected, the request skipped a proxy, for
-// example by calling the API host directly. Then the leftmost entry is used:
-// with nothing extra in the list, it is the address the first proxy saw.
-func (a *API) clientIP(r *http.Request) string {
-	if n := a.cfg.TrustedProxies; n > 0 {
-		var hops []string
-		for _, header := range r.Header.Values("X-Forwarded-For") {
-			for _, hop := range strings.Split(header, ",") {
-				if hop = strings.TrimSpace(hop); hop != "" {
-					hops = append(hops, hop)
-				}
+//   - peer: the entry just right of the client's, i.e. whoever connected to
+//     the first proxy that is fully ours (Cloudflare). Nothing a sender puts
+//     in a header can change it. Through the frontend it is one of Vercel's
+//     servers; for someone calling the API host directly it is their own IP.
+//   - client: the browser. Taken from the frontend host's header when present,
+//     otherwise from the n-th entry. A direct caller can forge both.
+//
+// Limits are applied per client, with a looser limit per peer behind it, so
+// forging the client address buys a direct caller a bigger budget but never
+// an unlimited one.
+func (a *API) addresses(r *http.Request) (client, peer string) {
+	remote, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		remote = r.RemoteAddr
+	}
+	n := a.cfg.TrustedProxies
+	if n <= 0 {
+		return remote, remote
+	}
+
+	var hops []string
+	for _, header := range r.Header.Values("X-Forwarded-For") {
+		for _, hop := range strings.Split(header, ",") {
+			if hop = strings.TrimSpace(hop); hop != "" {
+				hops = append(hops, hop)
 			}
 		}
-		if len(hops) >= n {
-			return hops[len(hops)-n]
-		}
-		if len(hops) > 0 {
-			return hops[0]
+	}
+
+	// peer is entry n-1 from the right; with a single proxy that is the
+	// connection itself.
+	peer = remote
+	if n > 1 {
+		switch {
+		case len(hops) >= n-1:
+			peer = hops[len(hops)-(n-1)]
+		case len(hops) > 0:
+			peer = hops[0]
 		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
+
+	client = peer
+	if len(hops) >= n {
+		client = hops[len(hops)-n]
 	}
-	return host
+	if fromFrontend := strings.TrimSpace(r.Header.Get(frontendClientHeader)); fromFrontend != "" {
+		client = fromFrontend
+	}
+	return client, peer
+}
+
+// clientIP is the address shown in logs.
+func (a *API) clientIP(r *http.Request) string {
+	client, _ := a.addresses(r)
+	return client
 }

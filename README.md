@@ -84,7 +84,14 @@ Token buckets held in memory, keyed by client IP or by account:
 | Sign in | account email | 8 | 2 per minute |
 | Refresh and sign out | IP | 60 | 1 per second |
 
-A limited request gets `429` with a `Retry-After` header. The client IP is read from `X-Forwarded-For` by counting `TRUSTED_PROXIES` entries from the right. In production that header arrives as `browser, Vercel, Cloudflare, Render-internal`, so the value is 4, and because Vercel replaces whatever the browser sent, a visitor cannot dodge a limit by sending their own header.
+A limited request gets `429` with a `Retry-After` header.
+
+Working out who a request is from took measuring the live deployment. `X-Forwarded-For` arrives as `browser, Vercel, Cloudflare, Render-internal`, but Vercel sometimes passes a browser-supplied value straight through, so that entry cannot be trusted alone. The server therefore uses two addresses:
+
+- the **client**, from the `X-Vercel-Proxied-For` header Vercel always sets (falling back to the expected `X-Forwarded-For` entry), which is what the limits above are counted against;
+- the **peer**, the address that connected to Cloudflare, which no header can forge. It has its own limit, 20 times looser, because everyone who comes through the frontend shares Vercel's handful of addresses.
+
+Someone who calls the API host directly can forge the client address, but they are still held by the peer limit on their real IP, and by the per-account sign-in limit.
 
 ## Run it locally
 
@@ -207,7 +214,7 @@ Backend variables are documented in `backend/.env.example`. The two required one
 
 - File contents live on the server's local disk. On a host without a persistent disk (such as Render's free tier), uploaded files are lost when the service restarts. Moving `internal/storage` to S3-compatible object storage is the next step.
 - Rate limits are per server process. Running several servers would need a shared store such as Redis.
-- The per-IP limits assume requests arrive through the frontend's `/api` forwarding. Someone who calls the API host directly and adds their own `X-Forwarded-For` entries can pick the address they are counted under. The per-account sign-in limit does not depend on the address and still applies. Closing this needs a secret header added by the frontend host, so the API can tell the two paths apart.
+- A direct caller who forges their client address gets the looser per-peer budget (20 times a normal client's) rather than the normal one. Closing that fully needs a secret header added by the frontend host, so the API can tell the two paths apart.
 - Downloads and previews of your own files are loaded into browser memory, which is fine at the 25 MB limit but would not suit very large files.
 - There is no email verification or password reset, since both need an email service.
 - Deleting an original file does not remove copies already shared with other people.
