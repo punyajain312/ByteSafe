@@ -1,168 +1,70 @@
 package main
 
 import (
-	"fmt"
+	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
+	"balkanid-capstone/internal/config"
 	"balkanid-capstone/internal/db"
-	"balkanid-capstone/internal/handlers"
-	"balkanid-capstone/internal/middleware"
-	"balkanid-capstone/internal/repo"
-	"balkanid-capstone/internal/services"
+	"balkanid-capstone/internal/server"
+	"balkanid-capstone/migrations"
 
 	"github.com/joho/godotenv"
-	_ "github.com/lib/pq"
-	"github.com/rs/cors"
 )
 
-func RunServer() {
-	// Load DB
-	database, err := db.Connect()
+func main() {
+	// .env is a local-development convenience. In production the host sets
+	// real environment variables and this file does not exist.
+	_ = godotenv.Load()
+
+	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		log.Fatalf("config: %v", err)
+	}
+
+	database, err := db.Connect(cfg.DSN)
+	if err != nil {
+		log.Fatalf("database: %v", err)
 	}
 	defer database.Close()
 
-	// ===== Services & Handlers =====
-
-	// Auth
-	userRepo := repo.NewUserRepo(database)
-	authService := services.NewAuthService(userRepo)
-	authHandler := handlers.NewAuthHandler(authService)
-
-	// Files
-	fileRepo := repo.NewFileRepo(database)
-	fileService := services.NewFileService(fileRepo, database)
-	fileHandler := handlers.NewFileHandler(fileService)
-
-	// Search & Suggest
-	searchRepo := repo.NewSearchRepo(database)
-	searchService := services.NewSearchService(searchRepo)
-	searchHandler := handlers.NewSearchHandler(searchService)
-
-	suggestRepo := repo.NewSuggestionRepo(database)
-	suggestService := services.NewSuggestionService(suggestRepo)
-	suggestHandler := handlers.NewSuggestionHandler(suggestService)
-
-	// Upload
-	uploadRepo := repo.NewUploadRepo(database)
-	uploadService := services.NewUploadService(uploadRepo)
-	uploadHandler := handlers.NewUploadHandler(uploadService)
-
-	// Share
-	shareRepo := repo.NewShareRepo(database)
-	shareService := services.NewShareService(shareRepo)
-	shareHandler := handlers.NewShareHandler(shareService)
-
-	// Admin
-	adminRepo := repo.NewAdminRepo(database)
-	adminService := services.NewAdminService(adminRepo)
-	adminAuthHandler := handlers.NewAdminAuthHandler(adminService)
-
-	adminDashRepo := repo.NewAdminDashRepo(database)
-	adminDashService := services.NewAdminDashService(adminDashRepo)
-	adminDashHandler := handlers.NewAdminDashHandler(adminDashService)
-
-	// Partial Public
-	partialPublicRepo := repo.NewPartialPublicRepo(database)
-	partialPublicService := services.NewPartialPublicService(partialPublicRepo)
-	partialPublicHandler := handlers.NewPartialPublicHandler(partialPublicService)
-
-	// ===== Router =====
-	mux := http.NewServeMux()
-
-	// ✅ GLOBAL OPTIONS HANDLER (CRITICAL)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		http.NotFound(w, r)
-	})
-
-	// ===== Public Routes =====
-	mux.HandleFunc("/signup", authHandler.Signup)
-	mux.HandleFunc("/login", authHandler.Login)
-	mux.HandleFunc("/admin/login", adminAuthHandler.Login)
-
-	mux.HandleFunc("/public/list", shareHandler.ListShares)
-	mux.HandleFunc("/public/file", shareHandler.AccessShare)
-
-	// ===== Protected Routes =====
-	mux.Handle("/files", middleware.AuthMiddleware(http.HandlerFunc(fileHandler.ListFiles)))
-	mux.Handle("/files/bulk", middleware.AuthMiddleware(http.HandlerFunc(fileHandler.BulkAction)))
-	mux.Handle("/files/visibility", middleware.AuthMiddleware(http.HandlerFunc(fileHandler.UpdateVisibility)))
-	mux.Handle("/upload", middleware.AuthMiddleware(http.HandlerFunc(uploadHandler.UploadFile)))
-	mux.Handle("/delete", middleware.AuthMiddleware(http.HandlerFunc(fileHandler.DeleteFile)))
-	mux.Handle("/search", middleware.AuthMiddleware(http.HandlerFunc(searchHandler.SearchFiles)))
-
-	mux.Handle("/suggest/files",
-		middleware.AuthMiddleware(http.HandlerFunc(suggestHandler.SuggestFilenames)),
-	)
-	mux.Handle("/suggest/uploaders",
-		middleware.AuthMiddleware(http.HandlerFunc(suggestHandler.SuggestUploaders)),
-	)
-
-	// Share
-	mux.Handle("/share", middleware.AuthMiddleware(http.HandlerFunc(shareHandler.CreateShare)))
-	mux.Handle("/unshare", middleware.AuthMiddleware(http.HandlerFunc(shareHandler.UnshareFile)))
-	mux.Handle("/share/user", middleware.AuthMiddleware(http.HandlerFunc(shareHandler.ShareWithUser)))
-
-	// Admin dashboard
-	mux.Handle("/admin/users",
-		middleware.AuthMiddleware(middleware.AdminOnly(http.HandlerFunc(adminDashHandler.ListUsers))),
-	)
-	mux.Handle("/admin/files",
-		middleware.AuthMiddleware(middleware.AdminOnly(http.HandlerFunc(adminDashHandler.ListAllFiles))),
-	)
-	mux.Handle("/admin/stats",
-		middleware.AuthMiddleware(middleware.AdminOnly(http.HandlerFunc(adminDashHandler.SystemStats))),
-	)
-
-	// Partial Public
-	mux.Handle("/partial-public/share",
-		middleware.AuthMiddleware(http.HandlerFunc(partialPublicHandler.ShareFile)),
-	)
-	mux.Handle("/partial-public/unshare",
-		middleware.AuthMiddleware(http.HandlerFunc(partialPublicHandler.UnshareFile)),
-	)
-	mux.Handle("/partial-public/file",
-		middleware.AuthMiddleware(http.HandlerFunc(partialPublicHandler.GetFileShares)),
-	)
-	mux.Handle("/partial-public/user",
-		middleware.AuthMiddleware(http.HandlerFunc(partialPublicHandler.GetFilesForUser)),
-	)
-
-	// ===== CORS (FINAL & CORRECT) =====
-	handler := cors.New(cors.Options{
-		AllowedOrigins: []string{
-			"http://localhost:5173",
-			"https://bytesafe.vercel.app",
-		},
-		AllowedMethods: []string{
-			"GET", "POST", "PUT", "DELETE", "OPTIONS",
-		},
-		AllowedHeaders: []string{
-			"Authorization", "Content-Type",
-		},
-		AllowCredentials: true,
-	}).Handler(mux)
-
-	// ===== Start Server =====
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+	if err := db.Migrate(database, migrations.FS); err != nil {
+		log.Fatalf("migrations: %v", err)
 	}
 
-	fmt.Println("Server running on port", port)
-	log.Fatal(http.ListenAndServe(":"+port, handler))
-}
-
-func main() {
-	if err := godotenv.Load(); err != nil {
-		log.Println(".env not found, using system env")
+	handler, err := server.New(cfg, database)
+	if err != nil {
+		log.Fatalf("server: %v", err)
 	}
-	RunServer()
+
+	srv := &http.Server{
+		Addr:    ":" + cfg.Port,
+		Handler: handler,
+		// Without timeouts, a client that sends headers very slowly can hold
+		// a connection open forever.
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	// On SIGTERM (what a host sends on redeploy) stop accepting new requests
+	// and give in-flight ones up to 20 seconds to finish.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		srv.Shutdown(shutdownCtx)
+	}()
+
+	log.Printf("listening on :%s", cfg.Port)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
 }

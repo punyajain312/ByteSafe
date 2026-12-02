@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"balkanid-capstone/internal/services"
-	"encoding/json"
 	"net/http"
 )
 
@@ -18,30 +17,28 @@ func NewAdminDashHandler(s services.AdminDashService) *AdminDashHandler {
 func (h *AdminDashHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	users, err := h.service.ListUsers()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeError(w, "admin", err)
 		return
 	}
-	json.NewEncoder(w).Encode(users)
+	writeJSON(w, http.StatusOK, users)
 }
 
 // GET /admin/files
 func (h *AdminDashHandler) ListAllFiles(w http.ResponseWriter, r *http.Request) {
 	files, err := h.service.ListAllFiles()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeError(w, "admin", err)
 		return
 	}
-	
-	w.Header().Set("Content-Type", "application/json")
-    json.NewEncoder(w).Encode(files)
+	writeJSON(w, http.StatusOK, files)
 }
 
 // GET /admin/stats
 func (h *AdminDashHandler) SystemStats(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.service.SystemStats()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeError(w, "admin", err)
 		return
 	}
-	json.NewEncoder(w).Encode(stats)
+	writeJSON(w, http.StatusOK, stats)
 }

@@ -1,34 +1,36 @@
 package services
 
 import (
-    "balkanid-capstone/internal/models"
-    "balkanid-capstone/internal/repo"
+	"os"
+
+	"balkanid-capstone/internal/models"
+	"balkanid-capstone/internal/repo"
+	"balkanid-capstone/internal/storage"
 )
 
 type ShareService struct {
-    Repo *repo.ShareRepo
+	Repo  *repo.ShareRepo
+	Store *storage.Local
 }
 
-func NewShareService(repo *repo.ShareRepo) *ShareService {
-    return &ShareService{Repo: repo}
-}
-
-func (s *ShareService) CreateShare(fileID, ownerID string) (string, error) {
-    return s.Repo.CreateShare(fileID, ownerID)
+func NewShareService(r *repo.ShareRepo, store *storage.Local) *ShareService {
+	return &ShareService{Repo: r, Store: store}
 }
 
 func (s *ShareService) ListShares() ([]models.PublicFile, error) {
-    return s.Repo.ListShares()
+	return s.Repo.ListShares()
 }
 
 func (s *ShareService) GetShareByID(id string) (*models.PublicFile, error) {
-    return s.Repo.GetShareByID(id)
+	return s.Repo.GetShareByID(id)
 }
 
-func (s *ShareService) IncrementDownload(id string) error {
-    return s.Repo.IncrementDownloadCount(id)
-}
-
-func (s *ShareService) RemoveShare(fileID, ownerID string) error {
-    return s.Repo.RemoveShare(fileID, ownerID)
+// OpenPublic opens a publicly shared file for download and counts the download.
+func (s *ShareService) OpenPublic(shareID string) (models.Download, *os.File, error) {
+	d, err := s.Repo.TakeDownload(shareID)
+	if err != nil {
+		return d, nil, err
+	}
+	f, err := s.Store.Open(d.Hash)
+	return d, f, err
 }

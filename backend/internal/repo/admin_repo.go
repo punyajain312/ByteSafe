@@ -20,17 +20,17 @@ func NewAdminDashRepo(db *sql.DB) AdminDashRepo {
 }
 
 func (r *adminDashRepo) ListUsers() ([]models.AdminUser, error) {
-	query := `SELECT id, name, email, password_hash, role FROM users ORDER BY name ASC`
+	query := `SELECT id, name, email, role FROM users ORDER BY name ASC`
 	rows, err := r.db.Query(query)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var users []models.AdminUser
+	users := []models.AdminUser{}
 	for rows.Next() {
 		var u models.AdminUser
-		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Role); err != nil {
+		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Role); err != nil {
 			return nil, err
 		}
 		users = append(users, u)

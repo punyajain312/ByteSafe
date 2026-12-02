@@ -1,66 +1,70 @@
 package handlers
 
 import (
-    "encoding/json"
-    "net/http"
+	"errors"
+	"net/http"
+	"path/filepath"
 
-    "balkanid-capstone/internal/models"
-    "balkanid-capstone/internal/services"
+	"balkanid-capstone/internal/models"
+	"balkanid-capstone/internal/services"
 )
 
 type UploadHandler struct {
-    Service *services.UploadService
+	Service  *services.UploadService
+	MaxBytes int64
 }
 
-func NewUploadHandler(service *services.UploadService) *UploadHandler {
-    return &UploadHandler{Service: service}
+func NewUploadHandler(service *services.UploadService, maxBytes int64) *UploadHandler {
+	return &UploadHandler{Service: service, MaxBytes: maxBytes}
 }
 
+// POST /upload   multipart form, one or more parts named "files"
 func (h *UploadHandler) UploadFile(w http.ResponseWriter, r *http.Request) {
-    // Parse multipart form (max 20MB)
-    if err := r.ParseMultipartForm(20 << 20); err != nil {
-        http.Error(w, "invalid form: "+err.Error(), http.StatusBadRequest)
-        return
-    }
+	userID, ok := callerID(w, r)
+	if !ok {
+		return
+	}
 
-    files := r.MultipartForm.File["files"]
-    if len(files) == 0 {
-        http.Error(w, "no files uploaded", http.StatusBadRequest)
-        return
-    }
+	// Hard cap on the whole request body. Without this a client can send an
+	// arbitrarily large upload and fill the disk.
+	r.Body = http.MaxBytesReader(w, r.Body, h.MaxBytes)
+	// 8 MB of the form is kept in memory; anything larger spills to temp files.
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			http.Error(w, "upload too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "invalid multipart form", http.StatusBadRequest)
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
 
-    userID, ok := r.Context().Value("user_id").(string)
-    if !ok || userID == "" {
-        http.Error(w, "unauthorized", http.StatusUnauthorized)
-        return
-    }
+	headers := r.MultipartForm.File["files"]
+	if len(headers) == 0 {
+		http.Error(w, "no files uploaded", http.StatusBadRequest)
+		return
+	}
 
-    var uploaded []models.UploadResult
+	uploaded := make([]models.UploadResult, 0, len(headers))
+	for _, header := range headers {
+		f, err := header.Open()
+		if err != nil {
+			writeError(w, "open upload", err)
+			return
+		}
+		// filepath.Base drops any directory part a client put in the name.
+		result, err := h.Service.UploadFile(userID, f, filepath.Base(header.Filename), header.Header.Get("Content-Type"))
+		f.Close()
+		if err != nil {
+			writeError(w, "upload", err)
+			return
+		}
+		uploaded = append(uploaded, result)
+	}
 
-    for _, header := range files {
-        f, err := header.Open()
-        if err != nil {
-            http.Error(w, "failed to open file", http.StatusInternalServerError)
-            return
-        }
-        defer f.Close()
-
-        result, err := h.Service.UploadFile(
-            userID,
-            f,
-            header.Filename,
-            header.Header.Get("Content-Type"),
-            header.Size,
-        )
-        if err != nil {
-            http.Error(w, "upload error: "+err.Error(), http.StatusInternalServerError)
-            return
-        }
-        uploaded = append(uploaded, result)
-    }
-    w.WriteHeader(http.StatusCreated)
-    json.NewEncoder(w).Encode(map[string]interface{}{
-        "message": "upload successful",
-        "files":   uploaded,
-    })
+	writeJSON(w, http.StatusCreated, map[string]interface{}{
+		"message": "upload successful",
+		"files":   uploaded,
+	})
 }

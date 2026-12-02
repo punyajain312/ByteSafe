@@ -1,10 +1,12 @@
 package handlers
 
 import (
-	"balkanid-capstone/internal/services"
+	"encoding/json"
+	"errors"
 	"net/http"
 
-	"encoding/json"
+	"balkanid-capstone/internal/repo"
+	"balkanid-capstone/internal/services"
 )
 
 type PartialPublicHandler struct {
@@ -15,74 +17,77 @@ func NewPartialPublicHandler(service *services.PartialPublicService) *PartialPub
 	return &PartialPublicHandler{service: service}
 }
 
-// POST /partial-public/share
+type shareBody struct {
+	FileID string `json:"file_id"`
+	Email  string `json:"email"`
+}
+
+// POST /partial-public/share  (also served at POST /share/user)
 func (h *PartialPublicHandler) ShareFile(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		FileID string `json:"file_id"`
-		Email  string `json:"email"`
+	userID, ok := callerID(w, r)
+	if !ok {
+		return
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
+	var body shareBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.FileID == "" || body.Email == "" {
+		http.Error(w, "file_id and email are required", http.StatusBadRequest)
 		return
 	}
 
-	if err := h.service.ShareFile(body.FileID, body.Email); err != nil {
-		http.Error(w, "could not share", http.StatusInternalServerError)
+	err := h.service.ShareFile(userID, body.FileID, body.Email)
+	if errors.Is(err, repo.ErrRecipientNotFound) {
+		http.Error(w, "no user with that email", http.StatusNotFound)
 		return
 	}
-
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(map[string]string{"message": "file shared"})
+	if err != nil {
+		writeError(w, "share with user", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "file shared"})
 }
 
 // DELETE /partial-public/unshare
 func (h *PartialPublicHandler) UnshareFile(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		FileID string `json:"file_id"`
-		Email  string `json:"email"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
+	userID, ok := callerID(w, r)
+	if !ok {
 		return
 	}
-
-	if err := h.service.UnshareFile(body.FileID, body.Email); err != nil {
-		http.Error(w, "could not unshare", http.StatusInternalServerError)
+	var body shareBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.FileID == "" || body.Email == "" {
+		http.Error(w, "file_id and email are required", http.StatusBadRequest)
 		return
 	}
-
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(map[string]string{"message": "file unshared"})
+	if err := h.service.UnshareFile(userID, body.FileID, body.Email); err != nil {
+		writeError(w, "unshare with user", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "file unshared"})
 }
 
-// GET /partial-public/file?id=xxx
+// GET /partial-public/file?id=<fileID>   who is this file shared with (owner only)
 func (h *PartialPublicHandler) GetFileShares(w http.ResponseWriter, r *http.Request) {
-	fileID := r.URL.Query().Get("id")
-	if fileID == "" {
-		http.Error(w, "missing file id", http.StatusBadRequest)
+	userID, ok := callerID(w, r)
+	if !ok {
 		return
 	}
-
-	shares, err := h.service.GetFileShares(fileID)
+	shares, err := h.service.GetFileShares(userID, r.URL.Query().Get("id"))
 	if err != nil {
-		http.Error(w, "could not fetch", http.StatusInternalServerError)
+		writeError(w, "list file shares", err)
 		return
 	}
-	json.NewEncoder(w).Encode(shares)
+	writeJSON(w, http.StatusOK, shares)
 }
 
-// GET /partial-public/user?email=xxx
+// GET /partial-public/user   shares addressed to the caller
 func (h *PartialPublicHandler) GetFilesForUser(w http.ResponseWriter, r *http.Request) {
-	email := r.URL.Query().Get("email")
-	if email == "" {
-		http.Error(w, "missing email", http.StatusBadRequest)
+	userID, ok := callerID(w, r)
+	if !ok {
 		return
 	}
-
-	files, err := h.service.GetFilesForUser(email)
+	shares, err := h.service.GetSharedWithMe(userID)
 	if err != nil {
-		http.Error(w, "could not fetch", http.StatusInternalServerError)
+		writeError(w, "list shared with me", err)
 		return
 	}
-	json.NewEncoder(w).Encode(files)
+	writeJSON(w, http.StatusOK, shares)
 }

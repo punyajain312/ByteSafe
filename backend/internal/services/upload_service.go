@@ -1,65 +1,40 @@
 package services
 
 import (
-    "crypto/sha256"
-    "encoding/hex"
-    "io"
-    "os"
-    "path/filepath"
+	"io"
 
-    "balkanid-capstone/internal/models"
-    "balkanid-capstone/internal/repo"
+	"balkanid-capstone/internal/models"
+	"balkanid-capstone/internal/repo"
+	"balkanid-capstone/internal/storage"
 )
 
 type UploadService struct {
-    Repo *repo.UploadRepo
+	Repo  *repo.UploadRepo
+	Store *storage.Local
 }
 
-func NewUploadService(r *repo.UploadRepo) *UploadService {
-    return &UploadService{Repo: r}
+func NewUploadService(r *repo.UploadRepo, store *storage.Local) *UploadService {
+	return &UploadService{Repo: r, Store: store}
 }
 
-func (s *UploadService) UploadFile(userID string, file io.Reader, filename, mimeType string, size int64) (models.UploadResult, error) {
-    // Read file content
-    fileBytes, err := io.ReadAll(file)
-    if err != nil {
-        return models.UploadResult{}, err
-    }
+func (s *UploadService) UploadFile(userID string, file io.Reader, filename, mimeType string) (models.UploadResult, error) {
+	staged, err := s.Store.Stage(file)
+	if err != nil {
+		return models.UploadResult{}, err
+	}
 
-    // Compute SHA-256
-    hash := sha256.Sum256(fileBytes)
-    hashStr := hex.EncodeToString(hash[:])
+	isNew, err := s.Repo.SaveUpload(userID, staged.Hash, staged.Size, filename, mimeType,
+		func(isNew bool) error {
+			if isNew {
+				return s.Store.Commit(staged)
+			}
+			s.Store.Discard(staged) // identical bytes are already stored
+			return nil
+		})
+	if err != nil {
+		s.Store.Discard(staged)
+		return models.UploadResult{}, err
+	}
 
-    // Check if blob exists
-    blobID, exists, err := s.Repo.FindBlobByHash(hashStr)
-    if err != nil {
-        return models.UploadResult{}, err
-    }
-
-    if !exists {
-        // Save file to disk
-        os.MkdirAll("uploads", os.ModePerm)
-        path := filepath.Join("uploads", hashStr)
-        if err := os.WriteFile(path, fileBytes, 0644); err != nil {
-            return models.UploadResult{}, err
-        }
-
-        // Insert new blob
-        blobID, err = s.Repo.InsertBlob(hashStr, path, size)
-        if err != nil {
-            return models.UploadResult{}, err
-        }
-    } else {
-        // Increment ref_count
-        if err := s.Repo.IncrementBlobRef(blobID); err != nil {
-            return models.UploadResult{}, err
-        }
-    }
-
-    // Insert into files table
-    if err := s.Repo.InsertFile(userID, blobID, filename, mimeType, size); err != nil {
-        return models.UploadResult{}, err
-    }
-
-    return models.UploadResult{Hash: hashStr, Filename: filename}, nil
+	return models.UploadResult{Hash: staged.Hash, Filename: filename, Deduplicated: !isNew}, nil
 }

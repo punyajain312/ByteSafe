@@ -1,5 +1,4 @@
-DROP TABLE IF EXISTS public_files CASCADE;
--- 4. Publicly shared files
+-- 4. Publicly shared files: the row id is the public share id.
 CREATE TABLE IF NOT EXISTS public_files (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     file_id UUID NOT NULL REFERENCES files(id) ON DELETE CASCADE,

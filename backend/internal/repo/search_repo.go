@@ -16,7 +16,7 @@ func NewSearchRepo(db *sql.DB) *SearchRepo {
 }
 
 func (r *SearchRepo) SearchFiles(userID, q, mime string, minSize, maxSize int64, dateFrom, dateTo, uploader string) ([]models.File, error) {
-    if q == "" && mime == "" && minSize == 0 && maxSize == 0 && dateFrom == "" && dateTo == "" && uploader == "" {
+	if q == "" && mime == "" && minSize == 0 && maxSize == 0 && dateFrom == "" && dateTo == "" && uploader == "" {
 		return []models.File{}, nil
 	}
 	query := `
@@ -79,7 +79,7 @@ func (r *SearchRepo) SearchFiles(userID, q, mime string, minSize, maxSize int64,
 	}
 	defer rows.Close()
 
-	var files []models.File
+	files := []models.File{}
 	for rows.Next() {
 		var f models.File
 		if err := rows.Scan(&f.ID, &f.Filename, &f.MimeType, &f.Size, &f.CreatedAt, &f.Hash, &f.RefCount, &f.Visibility); err != nil {

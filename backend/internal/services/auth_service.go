@@ -1,56 +1,87 @@
 package services
 
 import (
+	"errors"
+	"net/mail"
+	"strings"
+
+	"balkanid-capstone/internal/auth"
 	"balkanid-capstone/internal/models"
 	"balkanid-capstone/internal/repo"
-	"database/sql"
-	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 )
 
-var jwtKey = []byte("supersecretkey")
+var (
+	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrInvalidInput       = errors.New("invalid input")
+	ErrEmailTaken         = repo.ErrEmailTaken
+)
+
+const minPasswordLen = 8
 
 type AuthService struct {
-    Repo *repo.UserRepo
+	Repo   *repo.UserRepo
+	Tokens *auth.TokenManager
 }
 
-func NewAuthService(r *repo.UserRepo) *AuthService {
-    return &AuthService{Repo: r}
+func NewAuthService(r *repo.UserRepo, tokens *auth.TokenManager) *AuthService {
+	return &AuthService{Repo: r, Tokens: tokens}
 }
 
 func (s *AuthService) Signup(creds models.Credentials) (string, error) {
-    hashed, err := bcrypt.GenerateFromPassword([]byte(creds.Password), bcrypt.DefaultCost)
-    if err != nil {
-        return "", err
-    }
-    return s.Repo.CreateUser(creds.Name, creds.Email, string(hashed))
+	creds.Email = normalizeEmail(creds.Email)
+	creds.Name = strings.TrimSpace(creds.Name)
+
+	if _, err := mail.ParseAddress(creds.Email); err != nil || creds.Name == "" {
+		return "", ErrInvalidInput
+	}
+	// bcrypt silently ignores everything past 72 bytes, so reject it instead.
+	if len(creds.Password) < minPasswordLen || len(creds.Password) > 72 {
+		return "", ErrInvalidInput
+	}
+
+	hashed, err := bcrypt.GenerateFromPassword([]byte(creds.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", err
+	}
+	return s.Repo.CreateUser(creds.Name, creds.Email, string(hashed))
 }
 
-func (s *AuthService) Login(creds models.Credentials) (string, string, error) {
-    user, err := s.Repo.GetUserByEmail(creds.Email)
-    if err != nil {
-        return "", "", err
-    }
+// Login checks the password and returns a signed token plus the user's role.
+// requireAdmin makes the same check reject anyone who is not an admin.
+func (s *AuthService) Login(creds models.Credentials, requireAdmin bool) (string, string, error) {
+	user, err := s.Repo.GetUserByEmail(normalizeEmail(creds.Email))
+	if err != nil {
+		return "", "", ErrInvalidCredentials
+	}
+	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(creds.Password)) != nil {
+		return "", "", ErrInvalidCredentials
+	}
+	if requireAdmin && user.Role != "admin" {
+		return "", "", ErrInvalidCredentials
+	}
 
-    if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(creds.Password)) != nil {
-        return "", "", sql.ErrNoRows
-    }
+	token, err := s.Tokens.Issue(user.ID, user.Role)
+	if err != nil {
+		return "", "", err
+	}
+	return token, user.Role, nil
+}
 
-    expirationTime := time.Now().Add(1 * time.Hour)
-    claims := &models.Claims{
-        UserID: user.ID,
-        RegisteredClaims: jwt.RegisteredClaims{
-            ExpiresAt: jwt.NewNumericDate(expirationTime),
-        },
-    }
+// EnsureAdmin creates (or resets) the admin account from config at startup,
+// so no admin password ever lives in a migration file.
+func (s *AuthService) EnsureAdmin(email, password string) error {
+	if len(password) < minPasswordLen || len(password) > 72 {
+		return ErrInvalidInput
+	}
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.Repo.UpsertAdmin(normalizeEmail(email), string(hashed))
+}
 
-    token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-    tokenString, err := token.SignedString(jwtKey)
-    if err != nil {
-        return "", "", err
-    }
-
-    return tokenString, user.Role, nil
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
 }

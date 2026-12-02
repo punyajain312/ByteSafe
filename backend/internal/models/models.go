@@ -1,105 +1,96 @@
 package models
 
-import (
-    "github.com/golang-jwt/jwt/v5"
-    "time"
-)
-
+import "time"
 
 type Credentials struct {
-    Name     string `json:"name"`
-    Email    string `json:"email"`
-    Password string `json:"password"`
-}
-
-type Claims struct {
-    UserID string `json:"user_id"`
-    jwt.RegisteredClaims
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
 }
 
 type User struct {
-    ID           string
-    Name         string
-    Email        string
-    PasswordHash string
-    Role         string
+	ID           string
+	Name         string
+	Email        string
+	PasswordHash string
+	Role         string
 }
 
 type File struct {
-    ID         string   `json:"id"`
-    Filename   string   `json:"filename"`
-    MimeType   string   `json:"mime_type"`
-    Size       int64    `json:"size"`
-    CreatedAt  string   `json:"created_at"`
-    Hash       string   `json:"hash"`
-    RefCount   int      `json:"ref_count"`
-    Visibility string   `json:"visibility"`
-    SharedWith []string `json:"shared_with,omitempty"`
-    Uploader   string   `json:"uploader,omitempty"`
+	ID         string   `json:"id"`
+	Filename   string   `json:"filename"`
+	MimeType   string   `json:"mime_type"`
+	Size       int64    `json:"size"`
+	CreatedAt  string   `json:"created_at"`
+	Hash       string   `json:"hash"`
+	RefCount   int      `json:"ref_count"`
+	Visibility string   `json:"visibility"`
+	SharedWith []string `json:"shared_with,omitempty"`
+	Uploader   string   `json:"uploader,omitempty"`
 }
 
 type FileBlob struct {
-    ID          string
-    Hash        string
-    RefCount    int
-    StoragePath string
+	ID          string
+	Hash        string
+	RefCount    int
+	StoragePath string
 }
 
 type UploadResult struct {
-    Hash     string `json:"hash"`
-    Filename string `json:"filename"`
+	Hash         string `json:"hash"`
+	Filename     string `json:"filename"`
+	Deduplicated bool   `json:"deduplicated"` // true when identical content was already stored
 }
 
-
 type Share struct {
-    ID            string `json:"id"`
-    FileID        string `json:"file_id,omitempty"`
-    FolderID      string `json:"folder_id,omitempty"`
-    OwnerID       string `json:"owner_id"`
-    Visibility    string `json:"visibility"` // private, public, restricted
-    SharedWith    string `json:"shared_with,omitempty"`
-    DownloadCount int    `json:"download_count"`
-    CreatedAt     string `json:"created_at"`
+	ID            string `json:"id"`
+	FileID        string `json:"file_id,omitempty"`
+	FolderID      string `json:"folder_id,omitempty"`
+	OwnerID       string `json:"owner_id"`
+	Visibility    string `json:"visibility"` // private, public, restricted
+	SharedWith    string `json:"shared_with,omitempty"`
+	DownloadCount int    `json:"download_count"`
+	CreatedAt     string `json:"created_at"`
 }
 
 type ShareRequest struct {
-    FileID     string `json:"file_id,omitempty"`
-    FolderID   string `json:"folder_id,omitempty"`
-    Visibility string `json:"visibility"`
-    SharedWith string `json:"shared_with,omitempty"`
+	FileID     string `json:"file_id,omitempty"`
+	FolderID   string `json:"folder_id,omitempty"`
+	Visibility string `json:"visibility"`
+	SharedWith string `json:"shared_with,omitempty"`
 }
 
 // PublicFile maps to a row in the public_files table (plus joined info)
 type PublicFile struct {
-    ID            string    `json:"id"`
-    FileID        string    `json:"file_id"`
-    OwnerID       string    `json:"owner_id"`
-    OwnerName     string    `json:"owner_name"`
-    Filename      string    `json:"filename,omitempty"`   // from files join
-    MimeType      string    `json:"mime_type,omitempty"`  // from files join
-    Size          int64     `json:"size,omitempty"`       // from files join
-    DownloadCount int       `json:"download_count"`
-    CreatedAt     time.Time `json:"created_at"`
+	ID            string    `json:"id"`
+	FileID        string    `json:"file_id"`
+	OwnerID       string    `json:"owner_id"`
+	OwnerName     string    `json:"owner_name"`
+	Filename      string    `json:"filename,omitempty"`  // from files join
+	MimeType      string    `json:"mime_type,omitempty"` // from files join
+	Size          int64     `json:"size,omitempty"`      // from files join
+	DownloadCount int       `json:"download_count"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type PublicStats struct {
-    FileID        string `json:"file_id"`
-    DownloadCount int    `json:"download_count"`
+	FileID        string `json:"file_id"`
+	DownloadCount int    `json:"download_count"`
 }
 
 type AdminFile struct {
-    ID            string    `db:"id" json:"id"`
-    Filename      string    `db:"filename" json:"filename"`
-    UploaderEmail string    `db:"uploader_email" json:"uploader_email"`
-    Size          int64     `db:"size" json:"size"`
-    MimeType      string    `db:"mime_type" json:"mime_type"`
-    CreatedAt     time.Time `db:"created_at" json:"created_at"`
-    DownloadCount int       `db:"download_count" json:"download_count"`
+	ID            string    `db:"id" json:"id"`
+	Filename      string    `db:"filename" json:"filename"`
+	UploaderEmail string    `db:"uploader_email" json:"uploader_email"`
+	Size          int64     `db:"size" json:"size"`
+	MimeType      string    `db:"mime_type" json:"mime_type"`
+	CreatedAt     time.Time `db:"created_at" json:"created_at"`
+	DownloadCount int       `db:"download_count" json:"download_count"`
 }
 
 type AdminStats struct {
-    TotalFiles     int `db:"total_files" json:"total_files"`
-    TotalDownloads int `db:"total_downloads" json:"total_downloads"`
+	TotalFiles     int `db:"total_files" json:"total_files"`
+	TotalDownloads int `db:"total_downloads" json:"total_downloads"`
 }
 
 type AdminCredentials struct {
@@ -109,18 +100,10 @@ type AdminCredentials struct {
 
 // Minimal admin user struct (from DB)
 type AdminUser struct {
-	ID           string `db:"id" json:"id"`
-	Name         string `db:"name" json:"name"`
-	Email        string `db:"email" json:"email"`
-	PasswordHash string `db:"password_hash" json:"-"`
-	Role         string `db:"role" json:"role"`
-}
-
-// JWT claims for admins
-type AdminClaims struct {
-	UserID string `json:"user_id"`
-	Role   string `json:"role"`
-	jwt.RegisteredClaims
+	ID    string `db:"id" json:"id"`
+	Name  string `db:"name" json:"name"`
+	Email string `db:"email" json:"email"`
+	Role  string `db:"role" json:"role"`
 }
 
 type PartialPublic struct {
@@ -131,6 +114,13 @@ type PartialPublic struct {
 }
 
 type BulkActionRequest struct {
-    FileIDs []string `json:"file_ids"`
-    Action  string   `json:"action"` // "delete" | "public" | "private"
+	FileIDs []string `json:"file_ids"`
+	Action  string   `json:"action"` // "delete" | "public" | "private"
+}
+
+// Download is what the server needs to send a stored file back to a client.
+type Download struct {
+	Filename string
+	MimeType string
+	Hash     string
 }

@@ -46,7 +46,7 @@ func (h *SearchHandler) SearchFiles(w http.ResponseWriter, r *http.Request) {
 		req.Uploader,
 	)
 	if err != nil {
-		http.Error(w, "search failed: "+err.Error(), http.StatusInternalServerError)
+		writeError(w, "search", err)
 		return
 	}
 

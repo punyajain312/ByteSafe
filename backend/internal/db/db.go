@@ -2,28 +2,26 @@ package db
 
 import (
 	"database/sql"
-	"fmt"
-	"os"
+	"time"
 
 	_ "github.com/lib/pq"
 )
 
-// Connect establishes a connection to Postgres using DSN from env
-func Connect() (*sql.DB, error) {
-	dsn := os.Getenv("DB_DSN")
-	if dsn == "" {
-		return nil, fmt.Errorf("DB_DSN environment variable not set")
-	}
-
-	db, err := sql.Open("postgres", dsn)
+// Connect opens a connection pool to Postgres and checks it is reachable.
+func Connect(dsn string) (*sql.DB, error) {
+	database, err := sql.Open("postgres", dsn)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := db.Ping(); err != nil {
+	// Small hosted databases allow only a few connections; stay well under.
+	database.SetMaxOpenConns(10)
+	database.SetMaxIdleConns(5)
+	database.SetConnMaxLifetime(30 * time.Minute)
+
+	if err := database.Ping(); err != nil {
+		database.Close()
 		return nil, err
 	}
-
-	fmt.Println("Connected to Postgres successfully")
-	return db, nil
+	return database, nil
 }

@@ -1,6 +1,5 @@
-DROP TABLE IF EXISTS files CASCADE;
--- 3. Files (user uploads)
-CREATE TABLE files (
+-- 3. Files: one row per upload, pointing at a blob.
+CREATE TABLE IF NOT EXISTS files (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     blob_id UUID NOT NULL REFERENCES file_blobs(id) ON DELETE CASCADE,

@@ -6,25 +6,33 @@ import (
 )
 
 type PartialPublicService struct {
-	repo *repo.PartialPublicRepo
+	repo  *repo.PartialPublicRepo
+	users *repo.UserRepo
 }
 
-func NewPartialPublicService(repo *repo.PartialPublicRepo) *PartialPublicService {
-	return &PartialPublicService{repo: repo}
+func NewPartialPublicService(r *repo.PartialPublicRepo, users *repo.UserRepo) *PartialPublicService {
+	return &PartialPublicService{repo: r, users: users}
 }
 
-func (s *PartialPublicService) ShareFile(fileID, email string) error {
-	return s.repo.CreateAndAttach(fileID, email)
+func (s *PartialPublicService) ShareFile(ownerID, fileID, email string) error {
+	return s.repo.Share(ownerID, fileID, normalizeEmail(email))
 }
 
-func (s *PartialPublicService) UnshareFile(fileID, email string) error {
-	return s.repo.Delete(fileID, email)
+func (s *PartialPublicService) UnshareFile(ownerID, fileID, email string) error {
+	return s.repo.Unshare(ownerID, fileID, normalizeEmail(email))
 }
 
-func (s *PartialPublicService) GetFileShares(fileID string) ([]models.PartialPublic, error) {
-	return s.repo.GetByFile(fileID)
+func (s *PartialPublicService) GetFileShares(ownerID, fileID string) ([]models.PartialPublic, error) {
+	return s.repo.ListForFile(ownerID, fileID)
 }
 
-func (s *PartialPublicService) GetFilesForUser(email string) ([]models.PartialPublic, error) {
-	return s.repo.GetByEmail(email)
+// GetSharedWithMe lists shares addressed to the caller. The email is looked up
+// from the caller's own account, never taken from the request, so one user
+// cannot list what was shared with another.
+func (s *PartialPublicService) GetSharedWithMe(userID string) ([]models.PartialPublic, error) {
+	email, err := s.users.GetEmailByID(userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.ListForEmail(email)
 }
