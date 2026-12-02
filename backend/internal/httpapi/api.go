@@ -87,6 +87,10 @@ func (a *API) routes() http.Handler {
 	// the router and never reaches a handler.
 	mux.Handle("GET /healthz", public(a.handleHealth))
 	mux.Handle("GET /api/v1/meta", public(a.handleMeta))
+	// TEMPORARY: shows which forwarding headers reach the server.
+	mux.HandleFunc("GET /api/v1/debug-forwarding", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"xff": r.Header.Values("X-Forwarded-For"), "detected": a.clientIP(r), "n": a.cfg.TrustedProxies})
+	})
 
 	const v1 = "/api/v1"
 
