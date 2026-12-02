@@ -23,7 +23,7 @@ var (
 	// ErrRefreshRace means another request used this refresh token a moment
 	// ago (two browser tabs refreshing together). The client should retry;
 	// by then the browser holds the new cookie.
-	ErrDemoAccount = apperr.New(apperr.KindForbidden, "demo_account", "The demo account's name and password can't be changed")
+	ErrDemoAccount = apperr.New(apperr.KindForbidden, "demo_account", "The demo account is read-only. Create a free account to upload, share and make changes.")
 	ErrRefreshRace = apperr.New(apperr.KindConflict, "refresh_in_progress", "Session is being refreshed. Try again.")
 )
 

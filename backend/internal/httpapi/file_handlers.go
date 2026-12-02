@@ -30,11 +30,24 @@ func (a *API) handleListFiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, page)
 }
 
-// POST /files   multipart form, one or more parts named "files"
+// POST /files?visibility=private|public   multipart form, parts named "files"
+//
+// visibility is a query parameter, not a form field, because the body is read
+// as a stream: the server has to know it before the first file arrives.
 //
 // The body is read as a stream: each file part goes straight to disk while it
 // is hashed, so memory use stays flat however large the upload is.
 func (a *API) handleUpload(w http.ResponseWriter, r *http.Request) {
+	var public bool
+	switch r.URL.Query().Get("visibility") {
+	case "", models.VisibilityPrivate:
+	case models.VisibilityPublic:
+		public = true
+	default:
+		writeError(w, r, apperr.Invalid("visibility must be private or public"))
+		return
+	}
+
 	// Hard cap on the whole request. Without it a client could send an
 	// endless body and fill the disk.
 	r.Body = http.MaxBytesReader(w, r.Body, a.cfg.MaxUploadBytes)
@@ -57,7 +70,7 @@ func (a *API) handleUpload(w http.ResponseWriter, r *http.Request) {
 		if part.FormName() != "files" || part.FileName() == "" {
 			continue
 		}
-		result, err := a.files.Upload(r.Context(), userID(r.Context()), part, part.FileName(), part.Header.Get("Content-Type"))
+		result, err := a.files.Upload(r.Context(), userID(r.Context()), part, part.FileName(), part.Header.Get("Content-Type"), public)
 		if err != nil {
 			writeError(w, r, uploadError(err))
 			return

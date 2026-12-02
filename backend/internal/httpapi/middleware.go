@@ -13,6 +13,7 @@ import (
 
 	"github.com/punyajain312/bytesafe/backend/internal/apperr"
 	"github.com/punyajain312/bytesafe/backend/internal/models"
+	"github.com/punyajain312/bytesafe/backend/internal/service"
 )
 
 // Context keys are a private type, so no other package can collide with them.
@@ -186,6 +187,25 @@ func (a *API) requireAdmin(next http.Handler) http.Handler {
 		user, err := a.auth.Me(r.Context(), userID(r.Context()))
 		if err != nil || user.Role != models.RoleAdmin {
 			writeError(w, r, apperr.Forbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// forbidDemo runs after requireAuth and refuses any change made as the shared
+// demo account. Its password is public, so without this anyone could use it to
+// upload files and publish links to them, or delete what the next visitor is
+// meant to see.
+func (a *API) forbidDemo(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, err := a.auth.Me(r.Context(), userID(r.Context()))
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		if user.Email == models.DemoEmail {
+			writeError(w, r, service.ErrDemoAccount)
 			return
 		}
 		next.ServeHTTP(w, r)

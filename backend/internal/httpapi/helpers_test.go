@@ -46,6 +46,7 @@ type options struct {
 	maxUpload   int64
 	trustedHops int
 	demo        bool
+	maxAccount  int64 // 0 = no per-account limit
 }
 
 func newApp(t *testing.T, opts ...func(*options)) *app {
@@ -78,6 +79,7 @@ func newApp(t *testing.T, opts ...func(*options)) *app {
 		AppURL:           testAppURL,
 		AllowedOrigins:   []string{testAppURL},
 		MaxUploadBytes:   o.maxUpload,
+		MaxAccountBytes:  o.maxAccount,
 		AccessTokenTTL:   15 * time.Minute,
 		RefreshTokenTTL:  24 * time.Hour,
 		AdminEmail:       adminEmail,

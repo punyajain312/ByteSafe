@@ -89,10 +89,28 @@ func TestDemoData(t *testing.T) {
 	for _, f := range a.files(visitor.Token, "?kind=image").Items[:1] {
 		a.req("GET", "/files/"+f.ID+"/thumbnail").as(visitor.Token).do().expect("thumbnail of a sample image", http.StatusOK)
 	}
-	locked := a.req("POST", "/me/password").as(visitor.Token).json(map[string]string{"current_password": meta.Demo.Password, "new_password": "something-else-1"}).do().
-		expect("change the demo password", http.StatusForbidden)
-	eq(t, "code", locked.errorCode(), "demo_account")
-	a.req("PATCH", "/me").as(visitor.Token).json(map[string]string{"name": "Hacked"}).do().expect("rename the demo account", http.StatusForbidden)
+	// Its password is public, so it may look but not change anything.
+	target := mine.Items[0].ID
+	changes := []struct {
+		name string
+		req  *request
+	}{
+		{"change password", a.req("POST", "/me/password").json(map[string]string{"current_password": meta.Demo.Password, "new_password": "something-else-1"})},
+		{"rename account", a.req("PATCH", "/me").json(map[string]string{"name": "Hacked"})},
+		{"rename file", a.req("PATCH", "/files/"+target).json(map[string]string{"filename": "x"})},
+		{"delete file", a.req("DELETE", "/files/"+target)},
+		{"bulk delete", a.req("POST", "/files/bulk").json(map[string]any{"ids": []string{target}, "action": "delete"})},
+		{"publish", a.req("PUT", "/files/"+target+"/public")},
+		{"unpublish", a.req("DELETE", "/files/"+target+"/public")},
+		{"share", a.req("POST", "/files/"+target+"/shares").json(map[string]string{"email": "aarav.mehta@demo.bytesafe.app"})},
+		{"revoke share", a.req("DELETE", "/files/"+target+"/shares?email=aarav.mehta@demo.bytesafe.app")},
+	}
+	for _, c := range changes {
+		res := c.req.as(visitor.Token).do().expect("demo account: "+c.name, http.StatusForbidden)
+		eq(t, c.name+" code", res.errorCode(), "demo_account")
+	}
+	a.uploadRaw(visitor.Token, "mine.txt", []byte("uploaded to the shared account")).expect("demo account: upload", http.StatusForbidden)
+	eq(t, "demo files unchanged", a.files(visitor.Token, "?owned=true").Total, mine.Total)
 	a.req("GET", "/admin/stats").as(visitor.Token).do().expect("demo account is not an admin", http.StatusForbidden)
 
 	// Other sample people cannot be signed in to at all.

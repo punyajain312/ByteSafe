@@ -28,11 +28,17 @@ type Files struct {
 	store  *store.Store
 	blobs  *storage.Local
 	appURL string
+	// maxAccountBytes is the most one account may hold; 0 means no limit.
+	maxAccountBytes int64
 }
 
-func NewFiles(st *store.Store, blobs *storage.Local, appURL string) *Files {
-	return &Files{store: st, blobs: blobs, appURL: appURL}
+func NewFiles(st *store.Store, blobs *storage.Local, appURL string, maxAccountBytes int64) *Files {
+	return &Files{store: st, blobs: blobs, appURL: appURL, maxAccountBytes: maxAccountBytes}
 }
+
+// ErrStorageFull means the upload would take the account past its limit.
+var ErrStorageFull = apperr.New(apperr.KindTooLarge, "storage_full",
+	"This account's storage is full. Delete some files to make room.")
 
 // Paging turns a 1-based page number and page size into safe limit/offset values.
 func Paging(page, pageSize int) (limit, offset, cleanPage int) {
@@ -66,8 +72,9 @@ func (f *Files) List(ctx context.Context, userID string, flt models.FileFilter, 
 	return models.Page[models.File]{Items: items, Total: total, Page: p, PageSize: flt.Limit}, err
 }
 
-// Upload stores one file for a user.
-func (f *Files) Upload(ctx context.Context, userID string, content io.Reader, filename, declaredType string) (models.UploadResult, error) {
+// Upload stores one file for a user. With public set, the file gets a public
+// link straight away, in the same request.
+func (f *Files) Upload(ctx context.Context, userID string, content io.Reader, filename, declaredType string, public bool) (models.UploadResult, error) {
 	filename, err := cleanFilename(filename)
 	if err != nil {
 		return models.UploadResult{}, err
@@ -76,6 +83,21 @@ func (f *Files) Upload(ctx context.Context, userID string, content io.Reader, fi
 	staged, err := f.blobs.Stage(content)
 	if err != nil {
 		return models.UploadResult{}, err
+	}
+
+	// The size is only known once the upload has been read, so the limit is
+	// checked here, before anything is recorded. Each account is charged the
+	// full size of its files, whether or not the bytes are shared with others.
+	if f.maxAccountBytes > 0 {
+		stats, err := f.store.Stats(ctx, userID)
+		if err != nil {
+			f.blobs.Discard(staged)
+			return models.UploadResult{}, err
+		}
+		if stats.LogicalBytes+staged.Size > f.maxAccountBytes {
+			f.blobs.Discard(staged)
+			return models.UploadResult{}, ErrStorageFull
+		}
 	}
 
 	mimeType := detectMimeType(filename, declaredType, staged.Head)
@@ -95,7 +117,19 @@ func (f *Files) Upload(ctx context.Context, userID string, content io.Reader, fi
 		f.blobs.Discard(staged)
 		return models.UploadResult{}, err
 	}
-	return models.UploadResult{ID: fileID, Filename: filename, Size: staged.Size, Deduplicated: !isNew}, nil
+
+	result := models.UploadResult{
+		ID: fileID, Filename: filename, Size: staged.Size, Deduplicated: !isNew,
+		Visibility: models.VisibilityPrivate,
+	}
+	if public {
+		shareID, link, err := f.Publish(ctx, userID, fileID)
+		if err != nil {
+			return models.UploadResult{}, err
+		}
+		result.Visibility, result.ShareID, result.URL = models.VisibilityPublic, &shareID, &link
+	}
+	return result, nil
 }
 
 // Open opens a file the caller owns (their upload, or a copy shared with them).

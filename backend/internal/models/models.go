@@ -71,6 +71,10 @@ type UploadResult struct {
 	Filename     string `json:"filename"`
 	Size         int64  `json:"size"`
 	Deduplicated bool   `json:"deduplicated"` // identical content was already stored
+	Visibility   string `json:"visibility"`
+	// ShareID and URL are set when the file was uploaded as public.
+	ShareID *string `json:"share_id"`
+	URL     *string `json:"url"`
 }
 
 type Recipient struct {

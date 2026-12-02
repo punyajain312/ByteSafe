@@ -290,3 +290,71 @@ func TestMissingContentIsReportedAndRepairedByReupload(t *testing.T) {
 		}
 	}
 }
+
+func TestUploadAsPublic(t *testing.T) {
+	a := newApp(t)
+	alice := a.signup("alice")
+	send := func(query, name string) result {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		part, _ := mw.CreateFormFile("files", name)
+		part.Write([]byte("contents of " + name))
+		mw.Close()
+		r := a.req("POST", "/files"+query).as(alice.Token)
+		r.body, r.headers["Content-Type"] = &buf, mw.FormDataContentType()
+		return r.do()
+	}
+	type uploaded struct {
+		Files []struct {
+			ID, Visibility string
+			ShareID        *string `json:"share_id"`
+			URL            *string `json:"url"`
+		}
+	}
+
+	var pub uploaded
+	send("?visibility=public", "flyer.txt").expect("public upload", http.StatusCreated).decode(&pub)
+	f := pub.Files[0]
+	if f.Visibility != "public" || f.ShareID == nil || f.URL == nil || *f.URL != testAppURL+"/s/"+*f.ShareID {
+		t.Fatalf("public upload result = %+v", f)
+	}
+	// The link works at once, with no second request needed.
+	dl := a.req("GET", "/public/files/"+*f.ShareID+"/download").do().expect("download by the new link", http.StatusOK)
+	eq(t, "public content", string(dl.Body), "contents of flyer.txt")
+
+	var priv uploaded
+	send("?visibility=private", "diary.txt").expect("private upload", http.StatusCreated).decode(&priv)
+	send("", "notes.txt").expect("upload with no choice", http.StatusCreated).decode(&priv)
+	if priv.Files[0].Visibility != "private" || priv.Files[0].ShareID != nil {
+		t.Errorf("default upload result = %+v, want private with no link", priv.Files[0])
+	}
+	eq(t, "public rows", a.count(`SELECT COUNT(*) FROM public_files`), 1)
+
+	send("?visibility=everyone", "x.txt").expect("unknown visibility", http.StatusBadRequest)
+	eq(t, "nothing stored for a bad request", a.files(alice.Token, "").Total, 3)
+}
+
+func TestAccountStorageLimit(t *testing.T) {
+	a := newApp(t, func(o *options) { o.maxAccount = 1000 })
+	alice, bob := a.signup("alice"), a.signup("bob")
+	a.upload(alice.Token, "a.bin", bytes.Repeat([]byte("a"), 600))
+
+	full := a.uploadRaw(alice.Token, "b.bin", bytes.Repeat([]byte("b"), 500)).expect("upload past the limit", http.StatusRequestEntityTooLarge)
+	eq(t, "code", full.errorCode(), "storage_full")
+	eq(t, "alice's files", a.files(alice.Token, "").Total, 1)
+	eq(t, "nothing left on disk for the refused upload", a.blobsOnDisk(), 1)
+	eq(t, "no temp files", a.tempFilesOnDisk(), 0)
+
+	// A copy of something already stored still counts against the account:
+	// the limit is on what an account holds, not on what the disk gained.
+	a.uploadRaw(alice.Token, "a-again.bin", bytes.Repeat([]byte("a"), 600)).expect("duplicate past the limit", http.StatusRequestEntityTooLarge)
+
+	a.upload(alice.Token, "small.bin", bytes.Repeat([]byte("c"), 400)) // exactly reaches 1000
+	a.upload(bob.Token, "bobs.bin", bytes.Repeat([]byte("d"), 900))    // other accounts have their own limit
+
+	// Deleting makes room again.
+	for _, f := range a.files(alice.Token, "?q=a.bin").Items {
+		a.req("DELETE", "/files/"+f.ID).as(alice.Token).do().expect("delete", http.StatusNoContent)
+	}
+	a.upload(alice.Token, "b.bin", bytes.Repeat([]byte("b"), 500))
+}

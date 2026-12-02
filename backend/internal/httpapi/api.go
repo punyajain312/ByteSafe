@@ -42,7 +42,7 @@ func New(ctx context.Context, cfg config.Config, database *sql.DB, limits Limits
 
 	st := store.New(database)
 	tokens := auth.NewTokenManager(cfg.JWTSecret, cfg.AccessTokenTTL)
-	files := service.NewFiles(st, blobs, cfg.AppURL)
+	files := service.NewFiles(st, blobs, cfg.AppURL, cfg.MaxAccountBytes)
 
 	a := &API{
 		cfg:    cfg,
@@ -81,6 +81,9 @@ func (a *API) routes() http.Handler {
 		return chain(h, a.limitByIP(a.sessionLimiter), a.requireSameSite)
 	}
 	user := func(h http.HandlerFunc) http.Handler { return chain(h, a.requireAuth) }
+	// change is for signed-in routes that modify something. The shared demo
+	// account may look at everything but change nothing.
+	change := func(h http.HandlerFunc) http.Handler { return chain(h, a.requireAuth, a.forbidDemo) }
 	admin := func(h http.HandlerFunc) http.Handler { return chain(h, a.requireAuth, a.requireAdmin) }
 
 	// Patterns include the method (Go 1.22+): the wrong method gets 405 from
@@ -98,25 +101,25 @@ func (a *API) routes() http.Handler {
 
 	// The signed-in user
 	mux.Handle("GET "+v1+"/me", user(a.handleMe))
-	mux.Handle("PATCH "+v1+"/me", user(a.handleUpdateMe))
-	mux.Handle("POST "+v1+"/me/password", chain(http.HandlerFunc(a.handleChangePassword), a.limitByIP(a.authLimiter), a.requireAuth))
+	mux.Handle("PATCH "+v1+"/me", change(a.handleUpdateMe))
+	mux.Handle("POST "+v1+"/me/password", chain(http.HandlerFunc(a.handleChangePassword), a.limitByIP(a.authLimiter), a.requireAuth, a.forbidDemo))
 	mux.Handle("GET "+v1+"/me/stats", user(a.handleStats))
 
 	// Files
 	mux.Handle("GET "+v1+"/files", user(a.handleListFiles))
-	mux.Handle("POST "+v1+"/files", user(a.handleUpload))
-	mux.Handle("POST "+v1+"/files/bulk", user(a.handleBulk))
-	mux.Handle("PATCH "+v1+"/files/{id}", user(a.handleRenameFile))
-	mux.Handle("DELETE "+v1+"/files/{id}", user(a.handleDeleteFile))
+	mux.Handle("POST "+v1+"/files", change(a.handleUpload))
+	mux.Handle("POST "+v1+"/files/bulk", change(a.handleBulk))
+	mux.Handle("PATCH "+v1+"/files/{id}", change(a.handleRenameFile))
+	mux.Handle("DELETE "+v1+"/files/{id}", change(a.handleDeleteFile))
 	mux.Handle("GET "+v1+"/files/{id}/download", user(a.handleDownload))
 	mux.Handle("GET "+v1+"/files/{id}/thumbnail", user(a.handleThumbnail))
 
 	// Sharing
-	mux.Handle("PUT "+v1+"/files/{id}/public", user(a.handlePublish))
-	mux.Handle("DELETE "+v1+"/files/{id}/public", user(a.handleUnpublish))
+	mux.Handle("PUT "+v1+"/files/{id}/public", change(a.handlePublish))
+	mux.Handle("DELETE "+v1+"/files/{id}/public", change(a.handleUnpublish))
 	mux.Handle("GET "+v1+"/files/{id}/shares", user(a.handleListRecipients))
-	mux.Handle("POST "+v1+"/files/{id}/shares", user(a.handleShareWithUser))
-	mux.Handle("DELETE "+v1+"/files/{id}/shares", user(a.handleUnshare))
+	mux.Handle("POST "+v1+"/files/{id}/shares", change(a.handleShareWithUser))
+	mux.Handle("DELETE "+v1+"/files/{id}/shares", change(a.handleUnshare))
 
 	// Public files: no sign-in
 	mux.Handle("GET "+v1+"/public/files", public(a.handleListPublic))
@@ -148,7 +151,7 @@ func (a *API) routes() http.Handler {
 // handleMeta tells the frontend the few server settings it needs, so they
 // are configured in one place and cannot drift apart.
 func (a *API) handleMeta(w http.ResponseWriter, r *http.Request) {
-	meta := map[string]any{"max_upload_bytes": a.cfg.MaxUploadBytes, "demo": nil}
+	meta := map[string]any{"max_upload_bytes": a.cfg.MaxUploadBytes, "max_account_bytes": a.cfg.MaxAccountBytes, "demo": nil}
 	if a.cfg.DemoData {
 		meta["demo"] = map[string]string{"email": models.DemoEmail, "password": demo.Password}
 	}

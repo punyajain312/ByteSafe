@@ -18,6 +18,9 @@ type Config struct {
 
 	UploadDir      string
 	MaxUploadBytes int64
+	// MaxAccountBytes is how much one account may hold in total, counting
+	// every file at its full size. It stops one account filling the disk.
+	MaxAccountBytes int64
 
 	// AppURL is the public URL of the frontend. It is used to build share
 	// links and to decide which origin may call cookie-authenticated routes.
@@ -78,6 +81,12 @@ func Load() (Config, error) {
 		return cfg, err
 	}
 	cfg.MaxUploadBytes = int64(mb) << 20
+
+	quota, err := positiveInt("MAX_ACCOUNT_MB", 250)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.MaxAccountBytes = int64(quota) << 20
 
 	if cfg.TrustedProxies, err = nonNegativeInt("TRUSTED_PROXIES", 0); err != nil {
 		return cfg, err
