@@ -81,7 +81,11 @@ func (f *Files) Upload(ctx context.Context, userID string, content io.Reader, fi
 	mimeType := detectMimeType(filename, declaredType, staged.Head)
 	fileID, isNew, err := f.store.SaveUpload(ctx, userID, staged.Hash, staged.Size, filename, mimeType,
 		func(isNew bool) error {
-			if isNew {
+			// Keep the bytes when the content is new, and also when the
+			// database knows this content but the disk no longer has it
+			// (a host that wipes its disk on restart). Uploading the file
+			// again then repairs every copy that points at it.
+			if isNew || !f.blobs.Exists(staged.Hash) {
 				return f.blobs.Commit(staged)
 			}
 			f.blobs.Discard(staged) // identical bytes are already stored
@@ -100,8 +104,23 @@ func (f *Files) Open(ctx context.Context, userID, fileID string) (models.Blob, *
 	if err != nil {
 		return blob, nil, err
 	}
-	file, err := f.blobs.Open(blob.Hash)
+	file, err := f.openBlob(blob.Hash)
 	return blob, file, err
+}
+
+// ErrContentMissing means the file is listed but its bytes are gone from disk.
+var ErrContentMissing = apperr.New(apperr.KindNotFound, "content_missing",
+	"This file's contents are no longer on the server. Upload it again to restore it.")
+
+// openBlob opens stored bytes, turning "not on disk" into an error the user
+// can act on instead of an internal failure.
+func (f *Files) openBlob(hash string) (*os.File, error) {
+	file, err := f.blobs.Open(hash)
+	if os.IsNotExist(err) {
+		slog.Warn("blob missing from disk", "hash", hash)
+		return nil, ErrContentMissing
+	}
+	return file, err
 }
 
 // Thumbnail opens a small preview of an image the caller owns.
@@ -271,7 +290,7 @@ func (f *Files) OpenPublic(ctx context.Context, shareID string) (models.Blob, *o
 	if err != nil {
 		return blob, nil, err
 	}
-	file, err := f.blobs.Open(blob.Hash)
+	file, err := f.openBlob(blob.Hash)
 	return blob, file, err
 }
 

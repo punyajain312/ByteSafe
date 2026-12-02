@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -256,4 +258,35 @@ func TestBulkActions(t *testing.T) {
 	bulk(alice.Token, "explode", a1).expect("unknown action", http.StatusBadRequest)
 	bulk(alice.Token, "delete").expect("no ids", http.StatusBadRequest)
 	bulk(alice.Token, "delete", make([]string, 201)...).expect("too many ids", http.StatusBadRequest)
+}
+
+// Some hosts wipe the disk on every restart while the database survives.
+// The app must say so clearly, and uploading the file again must repair it.
+func TestMissingContentIsReportedAndRepairedByReupload(t *testing.T) {
+	a := newApp(t)
+	alice, bob := a.signup("alice"), a.signup("bob")
+	content := []byte("bytes that the disk is about to lose")
+	aliceFile := a.upload(alice.Token, "notes.txt", content)
+	bobFile := a.upload(bob.Token, "same-notes.txt", content)
+
+	entries, _ := os.ReadDir(a.dir)
+	for _, e := range entries {
+		os.RemoveAll(filepath.Join(a.dir, e.Name()))
+	}
+
+	gone := a.req("GET", "/files/"+aliceFile+"/download").as(alice.Token).do().expect("download after the disk was wiped", http.StatusNotFound)
+	eq(t, "code", gone.errorCode(), "content_missing")
+
+	// Bob uploads the same content again. The database already knows it, but
+	// the bytes must be kept this time, which fixes alice's copy too.
+	a.upload(bob.Token, "notes-again.txt", content)
+	eq(t, "blob rows", a.count(`SELECT COUNT(*) FROM file_blobs`), 1)
+	eq(t, "ref_count", a.count(`SELECT ref_count FROM file_blobs`), 3)
+	eq(t, "blobs on disk", a.blobsOnDisk(), 1)
+	for name, f := range map[string][2]string{"alice": {aliceFile, alice.Token}, "bob": {bobFile, bob.Token}} {
+		res := a.req("GET", "/files/"+f[0]+"/download").as(f[1]).do().expect(name+" downloads after the repair", http.StatusOK)
+		if !bytes.Equal(res.Body, content) {
+			t.Errorf("%s got %q", name, res.Body)
+		}
+	}
 }
