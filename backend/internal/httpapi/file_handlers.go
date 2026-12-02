@@ -12,13 +12,14 @@ import (
 	"github.com/punyajain312/bytesafe/backend/internal/models"
 )
 
-// GET /files?q=&kind=&visibility=&sort=name|size|date&order=asc|desc&page=&page_size=
+// GET /files?q=&kind=&visibility=&owned=true&sort=name|size|date&order=asc|desc&page=&page_size=
 func (a *API) handleListFiles(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, err := a.files.List(r.Context(), userID(r.Context()), models.FileFilter{
 		Query:      q.Get("q"),
 		Kind:       q.Get("kind"),
 		Visibility: q.Get("visibility"),
+		OwnedOnly:  q.Get("owned") == "true",
 		Sort:       q.Get("sort"),
 		Desc:       q.Get("order") != "asc",
 	}, queryInt(r, "page"), queryInt(r, "page_size"))

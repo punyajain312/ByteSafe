@@ -21,9 +21,10 @@ type API struct {
 	files  *service.Files
 	admin  *service.Admin
 
-	apiLimiter   *rateLimiter
-	authLimiter  *rateLimiter
-	loginLimiter *rateLimiter
+	apiLimiter     *rateLimiter
+	authLimiter    *rateLimiter
+	sessionLimiter *rateLimiter
+	loginLimiter   *rateLimiter
 }
 
 // New wires configuration, storage, services and routes into one
@@ -52,6 +53,7 @@ func New(ctx context.Context, cfg config.Config, database *sql.DB, limits Limits
 	if cfg.RateLimitEnabled {
 		a.apiLimiter = newRateLimiter(ctx, limits.API)
 		a.authLimiter = newRateLimiter(ctx, limits.Auth)
+		a.sessionLimiter = newRateLimiter(ctx, limits.Session)
 		a.loginLimiter = newRateLimiter(ctx, limits.Login)
 	}
 
@@ -74,7 +76,7 @@ func (a *API) routes() http.Handler {
 	public := func(h http.HandlerFunc) http.Handler { return h }
 	authRoute := func(h http.HandlerFunc) http.Handler { return chain(h, a.limitByIP(a.authLimiter)) }
 	cookieRoute := func(h http.HandlerFunc) http.Handler {
-		return chain(h, a.limitByIP(a.authLimiter), a.requireSameSite)
+		return chain(h, a.limitByIP(a.sessionLimiter), a.requireSameSite)
 	}
 	user := func(h http.HandlerFunc) http.Handler { return chain(h, a.requireAuth) }
 	admin := func(h http.HandlerFunc) http.Handler { return chain(h, a.requireAuth, a.requireAdmin) }

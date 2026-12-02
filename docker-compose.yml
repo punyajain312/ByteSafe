@@ -25,8 +25,7 @@ services:
       DB_DSN: postgres://postgres:postgres@db:5432/bytesafe?sslmode=disable
       # Local-only value. Production sets its own secret in the host's dashboard.
       JWT_SECRET: local-development-secret-change-me-0123456789
-      ALLOWED_ORIGINS: http://localhost:5173
-      PUBLIC_BASE_URL: http://localhost:8080
+      APP_URL: http://localhost:5173
       ADMIN_EMAIL: admin@example.com
       ADMIN_PASSWORD: local-admin-password
     ports:

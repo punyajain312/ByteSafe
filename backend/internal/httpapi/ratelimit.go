@@ -23,8 +23,13 @@ type Limit struct {
 type Limits struct {
 	// API covers every request, per client IP.
 	API Limit
-	// Auth covers signup, login, refresh and password change, per client IP.
+	// Auth covers signup, login and password change, per client IP. These
+	// are the routes someone guessing passwords would hammer.
 	Auth Limit
+	// Session covers refresh and logout, per client IP. Every page load
+	// refreshes once, so this is looser; a refresh token cannot be guessed,
+	// so the limit only needs to stop floods.
+	Session Limit
 	// Login is per account (email), whatever IP the attempts come from. It
 	// slows down password guessing against one account from many addresses.
 	Login Limit
@@ -32,9 +37,10 @@ type Limits struct {
 
 func DefaultLimits() Limits {
 	return Limits{
-		API:   Limit{Burst: 120, Every: 500 * time.Millisecond}, // 120 at once, then 2 per second
-		Auth:  Limit{Burst: 10, Every: 6 * time.Second},         // 10 at once, then 10 per minute
-		Login: Limit{Burst: 8, Every: 30 * time.Second},         // 8 tries, then 2 per minute
+		API:     Limit{Burst: 120, Every: 500 * time.Millisecond}, // 120 at once, then 2 per second
+		Auth:    Limit{Burst: 10, Every: 6 * time.Second},         // 10 at once, then 10 per minute
+		Session: Limit{Burst: 60, Every: time.Second},             // 60 at once, then 1 per second
+		Login:   Limit{Burst: 8, Every: 30 * time.Second},         // 8 tries, then 2 per minute
 	}
 }
 

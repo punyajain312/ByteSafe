@@ -1,10 +1,20 @@
 # ByteSafe
 
-A file vault with content-addressed storage: identical files are stored once, no matter how many users upload them. Users can keep files private, publish them with a public link, or share them with one specific user.
+A file vault with content-addressed storage: identical files are stored once, no matter how many users upload them. Files are private by default and can be shared with one person or through a public link.
 
 - **Backend:** Go (standard library `net/http`), PostgreSQL
-- **Frontend:** React, TypeScript, Vite
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack Query
 - **Live:** https://bytesafe.vercel.app
+
+## What it does
+
+- Upload by drag and drop, with per-file progress and cancel
+- Search, filter by type and visibility, sort, paginate, rename, bulk actions
+- Share a file with a person by email, see who has access, and revoke it
+- Public links that work without signing in, with download counts
+- Storage view showing how much space deduplication saves
+- Admin area: server-wide stats, user and file management, moderation
+- Light and dark themes, usable on a phone
 
 ## How deduplication works
 
@@ -19,7 +29,7 @@ Every upload is streamed to a temp file while its SHA-256 hash is computed, so a
 - A hash that already exists only increments `ref_count`; the uploaded bytes are discarded.
 - Deleting a file decrements `ref_count`. The bytes are removed only when it reaches zero.
 
-Two users uploading the same new file at the same instant is the interesting case. A "check if it exists, then insert" approach lets both see "not found" and both insert. ByteSafe uses a single statement instead, and lets Postgres settle the race:
+Two users uploading the same new file at the same instant is the interesting case. "Check if it exists, then insert" lets both see "not found" and both insert. ByteSafe uses a single statement and lets Postgres settle the race:
 
 ```sql
 INSERT INTO file_blobs (hash, storage_path, size, ref_count)
@@ -28,53 +38,67 @@ ON CONFLICT (hash) DO UPDATE SET ref_count = file_blobs.ref_count + 1
 RETURNING id, (xmax = 0)   -- true only if this statement inserted the row
 ```
 
-`GET /stats` reports how much space this saves for the logged-in user.
+Sharing with a person reuses the same idea: the recipient gets their own `files` row pointing at the same blob, so a share costs no storage.
 
-## Sharing model
+## Sessions
 
-| Visibility | Who can download | How it is stored |
-|---|---|---|
-| `private` | the owner | just the `files` row |
-| `public` | anyone with the link, no login | a row in `public_files`; its id is the share id |
-| `shared` | one named user | the recipient gets their own `files` row pointing at the same blob |
-
-Sharing with a user costs no extra storage: the recipient's row references the same blob and `ref_count` goes up by one. Revoking the share removes that row and gives the reference back.
+- Signing in returns a 15-minute access token (a JWT, HS256) in the response body and a 30-day refresh token in an `HttpOnly` cookie.
+- The frontend keeps the access token in memory only. After a page reload it uses the cookie to get a new one.
+- A refresh token works once. Using it returns a new one (rotation). The server stores only SHA-256 hashes of refresh tokens.
+- If a refresh token that was already used shows up again, every token from that login is revoked. Two browser tabs refreshing at the same moment are told to retry instead.
+- Changing your password signs out every other device.
+- The frontend calls the API through `/api` on its own origin (the Vite dev server and Vercel both forward it), so the cookie is first-party and needs no cross-site exceptions.
 
 ## Security
 
-- Passwords are hashed with bcrypt.
-- JWTs are signed with HS256 using a secret read from the environment. The server refuses to start if `JWT_SECRET` is missing or shorter than 32 characters. Tokens with any other algorithm (including `none`) are rejected.
+- Passwords are hashed with bcrypt. Sign-in takes the same time whether or not the email exists.
+- The server refuses to start if `JWT_SECRET` is missing or shorter than 32 characters. Tokens with any other algorithm, including `none`, are rejected.
 - Every query that reads or changes a file filters on the caller's user id. Asking for someone else's file returns `404`, the same as a file that does not exist.
-- No account is created by a migration. The admin account is created at startup from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
-- Uploads are capped (`MAX_UPLOAD_MB`, default 20). Downloads are always sent as attachments with `X-Content-Type-Options: nosniff`.
-- Database errors are logged on the server and never returned to the client.
+- Admin routes read the role from the database on every request, so removing admin access takes effect immediately.
+- Cookie-authenticated routes reject requests from other origins (CSRF).
+- No account is created by a migration. The admin account comes from `ADMIN_EMAIL` and `ADMIN_PASSWORD` at startup. The last admin cannot be demoted or deleted.
+- A file's type comes from its extension, not from the `Content-Type` the client sends. Downloads are always attachments with `nosniff`.
+- Database errors are logged with a request id and never returned to the client.
+
+## Rate limiting
+
+Token buckets held in memory, keyed by client IP or by account:
+
+| Limit | Key | Burst | Refill |
+|---|---|---|---|
+| All API requests | IP | 120 | 2 per second |
+| Sign up, sign in, change password | IP | 10 | 10 per minute |
+| Sign in | account email | 8 | 2 per minute |
+| Refresh and sign out | IP | 60 | 1 per second |
+
+A limited request gets `429` with a `Retry-After` header. The client IP is read from `X-Forwarded-For` by counting `TRUSTED_PROXIES` entries from the right, so a client cannot dodge a limit by sending its own header.
 
 ## Run it locally
 
-With Docker:
+You need Go 1.25+, Node 22+ and PostgreSQL 13+.
 
 ```bash
 git clone https://github.com/punyajain312/ByteSafe.git
 cd ByteSafe
-docker compose up --build        # Postgres + API on http://localhost:8080
 
-cd frontend
-cp .env.example .env
-npm install
-npm run dev                      # http://localhost:5173
-```
-
-Without Docker, you need Go 1.25+ and PostgreSQL 13+:
-
-```bash
+# 1. API on http://localhost:8080 (applies database migrations on startup)
 cd backend
-cp .env.example .env             # set DB_DSN and JWT_SECRET (openssl rand -hex 32)
-go run ./cmd/server              # applies database migrations on startup
+cp .env.example .env            # set DB_DSN and JWT_SECRET (openssl rand -hex 32)
+go run ./cmd/server
+
+# 2. App on http://localhost:5173 (forwards /api to the API)
+cd ../frontend
+npm install
+npm run dev
 ```
+
+Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env` to get an admin account.
+
+With Docker, `docker compose up --build` starts Postgres and the API; then run the frontend as in step 2.
 
 ## Tests
 
-The tests are end-to-end: they start the real HTTP handler against a real Postgres database.
+**API tests** start the real HTTP handler against a real Postgres database:
 
 ```bash
 cd backend
@@ -82,81 +106,90 @@ TEST_DB_DSN='postgres://postgres:postgres@localhost:5432/bytesafe_test?sslmode=d
   go test ./... -race -p 1
 ```
 
-`TEST_DB_DSN` must point at a database that can be wiped. What they cover:
+`TEST_DB_DSN` must point at a database that can be wiped. They cover:
 
-- signup validation, duplicate emails, login
-- forged tokens: old secret, `alg: none`, wrong algorithm, expired
-- deduplication, reference counting, and 12 concurrent uploads of the same content
-- one user trying to read, share, change or delete another user's file
-- public links, download counts, and revoking them
-- sharing with a specific user and revoking it
+- sign up, sign in, refresh rotation, token replay, sign out, password change
+- forged tokens: old secret, `alg: none`, wrong algorithm, expired, no expiry
+- deduplication, reference counting, concurrent uploads and concurrent deletes of the same content
+- upload limits, path-traversal filenames, spoofed content types
+- search, filters, sorting, paging, rename, bulk actions
+- one user trying every route against another user's file
+- public links, per-person sharing, and revoking both
+- every admin route as a normal user, role changes, deleting a user and releasing their storage
+- rate limits, the trusted-proxy rule, CORS and error shapes
 
-## Configuration
+**Browser test** drives the running app with Playwright:
 
-| Variable | Required | Default | Purpose |
-|---|---|---|---|
-| `DB_DSN` | yes | | Postgres connection string |
-| `JWT_SECRET` | yes | | token signing key, 32+ characters |
-| `PORT` | | `8080` | port to listen on |
-| `UPLOAD_DIR` | | `uploads` | where file contents are kept |
-| `MAX_UPLOAD_MB` | | `20` | largest accepted upload request |
-| `ALLOWED_ORIGINS` | | `http://localhost:5173` | comma-separated CORS allow-list |
-| `PUBLIC_BASE_URL` | | `http://localhost:$PORT` | base URL used in share links |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | | | create or reset an admin at startup |
+```bash
+cd e2e
+npm install && npx playwright install chromium
+ADMIN_EMAIL=... ADMIN_PASSWORD=... node smoke.mjs
+```
 
 ## API
 
-All routes except the first group need `Authorization: Bearer <token>`.
+All paths are under `/api/v1`. Errors have one shape: `{"error": {"code": "...", "message": "..."}}`.
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/signup`, `/login`, `/admin/login` | create an account, get a token |
-| GET | `/public/list` | all public files |
-| GET | `/public/file?id=<shareID>` | details of one public file |
-| GET | `/public/download?id=<shareID>` | download a public file |
-| GET | `/healthz` | health check (pings the database) |
-| POST | `/upload` | multipart upload, field name `files` |
-| GET | `/files` | the caller's files |
-| GET | `/files/download?id=` | download one of the caller's files |
-| DELETE | `/delete?id=` | delete a file |
-| POST | `/files/bulk` | `{"file_ids": [...], "action": "delete" \| "public" \| "private"}` |
-| POST | `/files/visibility?id=` | `{"visibility": "public" \| "private"}` |
-| POST | `/share?id=`, `/unshare?id=` | make public (returns the link) or private |
-| POST | `/partial-public/share` | `{"file_id", "email"}` share with one user |
-| DELETE | `/partial-public/unshare` | revoke that share |
-| GET | `/partial-public/file?id=` | who a file is shared with (owner only) |
-| GET | `/partial-public/user` | shares addressed to the caller |
-| POST | `/search` | filter by name, type, size, date |
-| GET | `/suggest/files`, `/suggest/uploaders` | autocomplete |
-| GET | `/stats` | storage saved by deduplication |
-| GET | `/admin/users`, `/admin/files`, `/admin/stats` | admin only |
+| POST | `/auth/signup`, `/auth/login` | start a session |
+| POST | `/auth/refresh`, `/auth/logout` | rotate or end it (cookie) |
+| GET, PATCH | `/me` | profile |
+| POST | `/me/password` | change password |
+| GET | `/me/stats` | storage used and saved |
+| GET | `/files` | list: `q`, `kind`, `visibility`, `owned`, `sort`, `order`, `page`, `page_size` |
+| POST | `/files` | multipart upload, field `files` |
+| PATCH, DELETE | `/files/{id}` | rename, delete |
+| GET | `/files/{id}/download` | download |
+| POST | `/files/bulk` | `{"ids": [...], "action": "delete" \| "publish" \| "unpublish"}` |
+| PUT, DELETE | `/files/{id}/public` | turn the public link on or off |
+| GET, POST, DELETE | `/files/{id}/shares` | list, add, remove people |
+| GET | `/public/files`, `/public/files/{shareID}` | public list and details, no sign-in |
+| GET | `/public/files/{shareID}/download` | public download |
+| GET | `/admin/stats`, `/admin/users`, `/admin/files` | admin lists |
+| PATCH, DELETE | `/admin/users/{id}` | change role, delete account |
+| DELETE | `/admin/files/{id}`, `/admin/files/{id}/public` | delete or take down |
+
+`GET /healthz` checks the database.
 
 ## Project layout
 
 ```
 backend/
-  cmd/server/        entry point: config, migrations, graceful shutdown
+  cmd/server/         entry point: config, migrations, graceful shutdown
   internal/
-    config/          environment variables
-    auth/            JWT issue and verify
-    middleware/      auth and admin checks
-    handlers/        HTTP layer
-    services/        business logic
-    repo/            SQL
-    storage/         file contents on disk, named by hash
-    server/          route table, and the end-to-end tests
-  migrations/        SQL, embedded in the binary
-frontend/            React app
+    config/           environment variables
+    apperr/           error kinds shared by all layers
+    auth/             access and refresh tokens
+    httpapi/          routes, middleware, handlers, and the API tests
+    service/          business rules, no HTTP
+    store/            all SQL
+    storage/          file contents on disk, named by hash
+    models/           shared data shapes
+  migrations/         SQL, embedded in the binary
+frontend/src/
+  lib/                API client with token refresh, formatting
+  auth/               session context and route guards
+  features/files/     file list, upload queue, share and rename dialogs
+  admin/              admin pages
+  pages/              landing, sign in, public link, settings
+  components/         shared pieces; components/ui is generated by shadcn
+e2e/                  browser smoke test
 ```
+
+## Configuration
+
+Backend variables are documented in `backend/.env.example`. The two required ones are `DB_DSN` and `JWT_SECRET`.
 
 ## Deployment
 
-- **Frontend:** Vercel, root directory `frontend`, env `VITE_API_BASE_URL`.
-- **Backend:** Render, described in `render.yaml`. Set `DB_DSN`, `JWT_SECRET`, `ALLOWED_ORIGINS` and `PUBLIC_BASE_URL` in the dashboard.
+- **Frontend:** Vercel, root directory `frontend`. `frontend/vercel.json` forwards `/api/*` to the API.
+- **Backend:** Render, described in `render.yaml`. Set `DB_DSN`, `JWT_SECRET`, `APP_URL`, `TRUSTED_PROXIES`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the dashboard.
 
 ## Known limitations
 
 - File contents live on the server's local disk. On a host without a persistent disk (such as Render's free tier), uploaded files are lost when the service restarts. Moving `internal/storage` to S3-compatible object storage is the next step.
-- Tokens last one hour and there is no refresh token or logout-everywhere.
-- There is no rate limiting on login.
-- Deleting an original file does not remove copies already shared with other users.
+- Rate limits are per server process. Running several servers would need a shared store such as Redis.
+- Downloads of your own files are loaded into browser memory before saving, which is fine at the 25 MB limit but would not suit very large files.
+- There is no email verification or password reset, since both need an email service.
+- Deleting an original file does not remove copies already shared with other people.

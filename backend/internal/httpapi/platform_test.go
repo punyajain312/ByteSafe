@@ -20,9 +20,10 @@ var relaxed = httpapi.Limit{Burst: 1000, Every: time.Millisecond}
 
 func TestRateLimitOnAuthRoutes(t *testing.T) {
 	a := newApp(t, withLimits(httpapi.Limits{
-		API:   relaxed,
-		Auth:  httpapi.Limit{Burst: 3, Every: time.Hour},
-		Login: relaxed,
+		API:     relaxed,
+		Auth:    httpapi.Limit{Burst: 3, Every: time.Hour},
+		Session: relaxed,
+		Login:   relaxed,
 	}))
 	login := func() result {
 		return a.req("POST", "/auth/login").json(map[string]string{"email": "x@example.com", "password": "wrong-password"}).do()
@@ -39,13 +40,17 @@ func TestRateLimitOnAuthRoutes(t *testing.T) {
 	a.req("POST", "/auth/signup").json(map[string]string{"name": "a", "email": "a@example.com", "password": password}).do().
 		expect("signup while limited", http.StatusTooManyRequests)
 	a.req("GET", "/public/files").do().expect("non-auth route", http.StatusOK)
+	// Refreshing a session has its own budget, so reloading the page a few
+	// times never counts as sign-in attempts.
+	a.req("POST", "/auth/refresh").do().expect("refresh is not held back by the auth limit", http.StatusUnauthorized)
 }
 
 func TestLoginLimitIsPerAccount(t *testing.T) {
 	a := newApp(t, withLimits(httpapi.Limits{
-		API:   relaxed,
-		Auth:  relaxed,
-		Login: httpapi.Limit{Burst: 2, Every: time.Hour},
+		API:     relaxed,
+		Auth:    relaxed,
+		Session: relaxed,
+		Login:   httpapi.Limit{Burst: 2, Every: time.Hour},
 	}))
 	a.signup("alice")
 	a.signup("bob")
@@ -60,7 +65,7 @@ func TestLoginLimitIsPerAccount(t *testing.T) {
 
 func TestRateLimitUsesTrustedProxyHop(t *testing.T) {
 	a := newApp(t,
-		withLimits(httpapi.Limits{API: httpapi.Limit{Burst: 2, Every: time.Hour}, Auth: relaxed, Login: relaxed}),
+		withLimits(httpapi.Limits{API: httpapi.Limit{Burst: 2, Every: time.Hour}, Auth: relaxed, Session: relaxed, Login: relaxed}),
 		func(o *options) { o.trustedHops = 1 },
 	)
 	get := func(forwardedFor string) int {

@@ -41,6 +41,7 @@ type FileFilter struct {
 	Query      string // matches part of the filename
 	Kind       string // image | video | audio | document | archive | other
 	Visibility string
+	OwnedOnly  bool   // leave out copies other users shared with the caller
 	Sort       string // name | size | date
 	Desc       bool
 	Limit      int

@@ -50,6 +50,9 @@ func (s *Store) ListFiles(ctx context.Context, userID string, flt models.FileFil
 	if flt.Kind != "" {
 		add("("+kindExpr+") =", flt.Kind)
 	}
+	if flt.OwnedOnly {
+		where += " AND f.visibility <> 'shared'"
+	}
 
 	order, ok := fileSortColumns[flt.Sort]
 	if !ok {

@@ -1,78 +1,52 @@
-import { Routes, Route, Navigate } from "react-router-dom";
-import { useAuth } from "./context/AuthContext";
+import { lazy, Suspense } from "react";
+import { Route, Routes } from "react-router-dom";
 
-import HomePage from "./pages/HomePage";
-import AuthPage from "./pages/AuthPage";
-import PrivacyPage from "./pages/PrivacyPage";
-import TermsPage from "./pages/TermsPage";
-import ContactPage from "./pages/ContactPage";
-import AboutPage from "./pages/About";
-import CareersPage from "./pages/Careers";
-import PricingPage from "./pages/Pricing";
-import SecurityPage from "./pages/Security";
-import Dashboard from "./pages/Dashboard";
-import AdminLoginPage from "./pages/AdminLogin";
-import AdminDashboard from "./pages/Admin/AdminDashboard";
-import PublicFilesPage from "./pages/Public_Files";
+import { GuestOnly, RequireAdmin, RequireAuth } from "@/auth/guards";
+import { FilesPage } from "@/features/files/FilesPage";
+import { AppShell } from "@/layouts/AppShell";
+import { LoginPage, SignupPage } from "@/pages/AuthPages";
+import { ExplorePage } from "@/pages/ExplorePage";
+import { LandingPage } from "@/pages/LandingPage";
+import { NotFoundPage } from "@/pages/NotFoundPage";
+import { SettingsPage } from "@/pages/SettingsPage";
+import { SharedLinkPage } from "@/pages/SharedLinkPage";
 
-import { Toaster } from "react-hot-toast";
-import type { JSX } from "react";
-import "./App.css";
-
-function ProtectedRoute({ children }: { children: JSX.Element }) {
-  const { token, loading } = useAuth();
-
-  if (loading) return <div>Loading...</div>;
-  if (!token) return <Navigate to="/login" replace />;
-
-  return children;
-}
+// The admin pages (and the chart library they use) are downloaded only when an
+// admin opens them, so everyone else gets a smaller app.
+const AdminOverviewPage = lazy(() => import("@/admin/AdminOverviewPage").then((m) => ({ default: m.AdminOverviewPage })));
+const AdminUsersPage = lazy(() => import("@/admin/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })));
+const AdminFilesPage = lazy(() => import("@/admin/AdminFilesPage").then((m) => ({ default: m.AdminFilesPage })));
 
 export default function App() {
   return (
-    <>
-      <Routes>
-        {/* Redirect root */}
-        <Route path="/" element={<Navigate to="/home" replace />} />
+    <Suspense fallback={null}>
+    <Routes>
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/s/:shareId" element={<SharedLinkPage />} />
 
-        {/* Public routes */}
-        <Route path="/home" element={<HomePage />} />
-        <Route path="/login" element={<AuthPage mode="login" />} />
-        <Route path="/signup" element={<AuthPage mode="signup" />} />
-        <Route path="/privacy" element={<PrivacyPage />} />
-        <Route path="/terms" element={<TermsPage />} />
-        <Route path="/contact" element={<ContactPage />} />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/careers" element={<CareersPage />} />
-        <Route path="/pricing" element={<PricingPage />} />
-        <Route path="/security" element={<SecurityPage />} />
-        <Route path="/public" element={<PublicFilesPage />} />
-        <Route path="/admin-login" element={<AdminLoginPage />} />
+      <Route element={<GuestOnly />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+      </Route>
 
-        {/* Protected routes */}
-        <Route
-          path="/dashboard/*"
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
+      <Route element={<RequireAuth />}>
+        <Route element={<AppShell />}>
+          {/* The key gives each list its own state: filters and selection
+              don't carry over when switching between them. */}
+          <Route path="/files" element={<FilesPage key="owned" scope="owned" />} />
+          <Route path="/shared" element={<FilesPage key="shared" scope="shared" />} />
+          <Route path="/explore" element={<ExplorePage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route element={<RequireAdmin />}>
+            <Route path="/admin" element={<AdminOverviewPage />} />
+            <Route path="/admin/users" element={<AdminUsersPage />} />
+            <Route path="/admin/files" element={<AdminFilesPage />} />
+          </Route>
+        </Route>
+      </Route>
 
-        <Route
-          path="/admin-dashboard/*"
-          element={
-            <ProtectedRoute>
-              <AdminDashboard />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Catch-all */}
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
-
-      <Toaster position="top-right" toastOptions={{ duration: 3000 }} />
-    </>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+    </Suspense>
   );
 }

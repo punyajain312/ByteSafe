@@ -136,6 +136,8 @@ func TestShareWithSpecificUser(t *testing.T) {
 	eq(t, "blob ref_count", a.count(`SELECT ref_count FROM file_blobs`), 2)
 	eq(t, "blobs on disk", a.blobsOnDisk(), 1)
 	eq(t, "shared filter", a.files(bob.Token, "?visibility=shared").Total, 1)
+	eq(t, "owned filter hides shared copies", a.files(bob.Token, "?owned=true").Total, 0)
+	eq(t, "owned filter keeps originals", a.files(alice.Token, "?owned=true").Total, 1)
 	eq(t, "owner sees how many people have it", a.files(alice.Token, "").Items[0].SharedWithCount, 1)
 	eq(t, "carol's files", a.files(carol.Token, "").Total, 0)
 
