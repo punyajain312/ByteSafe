@@ -119,24 +119,17 @@ export function AdminOverviewPage() {
         ]}
       />
 
-      <section className="mt-3 overflow-hidden rounded-xl bg-ink text-ink-foreground" aria-labelledby="admin-storage">
-        <div className="relative p-6">
-          <div className="hatch-texture pointer-events-none absolute inset-0" aria-hidden="true" />
-          <div className="relative grid items-end gap-6 md:grid-cols-[auto_1fr]">
-            <div>
-              <h2 id="admin-storage" className="text-sm text-ink-foreground/70">
-                Saved by storing identical files once
-              </h2>
-              <p className="tabular mt-1 text-6xl leading-none font-semibold tracking-tight">{percent(s.saved_bytes, s.logical_bytes)}%</p>
-              <p className="mt-2 text-sm text-ink-foreground/70">
-                {formatBytes(s.logical_bytes)} uploaded, {formatBytes(s.physical_bytes)} kept on disk
-              </p>
-            </div>
-            <div className="dark min-w-0">
-              <StorageLedger logicalBytes={s.logical_bytes} physicalBytes={s.physical_bytes} className="[&_dt]:text-ink-foreground/70" />
-            </div>
-          </div>
-        </div>
+      <section className="mt-3 rounded-xl border bg-card p-6" aria-labelledby="admin-storage">
+        <h2 id="admin-storage" className="text-sm font-medium text-muted-foreground">
+          Storage
+        </h2>
+        <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
+          <span className="text-4xl font-semibold tracking-tight">{formatBytes(s.physical_bytes)}</span>
+          <span className="text-muted-foreground">
+            on disk for {formatBytes(s.logical_bytes)} of uploads, {percent(s.saved_bytes, s.logical_bytes)}% saved by storing identical files once
+          </span>
+        </p>
+        <StorageLedger logicalBytes={s.logical_bytes} physicalBytes={s.physical_bytes} className="mt-5" />
       </section>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-3">

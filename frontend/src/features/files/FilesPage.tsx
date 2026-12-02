@@ -153,7 +153,11 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
   const [deleting, setDeleting] = useState<FileItem[] | null>(null);
   const [dragging, setDragging] = useState(false);
   // Files waiting in the upload dialog; null means the dialog is closed.
-  const [staged, setStaged] = useState<File[] | null>(null);
+  // Arriving with ?upload=1 (the Upload button on Home) opens it straight away.
+  const [staged, setStaged] = useState<File[] | null>(() => (params.has("upload") && owned ? [] : null));
+  useEffect(() => {
+    if (params.has("upload")) update({ upload: "" }, false);
+  }, [params, update]);
 
   const items = useMemo(() => files.data?.items ?? [], [files.data]);
   const total = files.data?.total ?? 0;

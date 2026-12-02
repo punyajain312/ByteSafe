@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRightIcon, ChevronRightIcon, FilesIcon, GlobeIcon, UsersIcon } from "lucide-react";
+import { ArrowRightIcon, UploadIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { useUser } from "@/auth/context";
 import { FileThumb } from "@/components/FileThumb";
-import { StorageLedger } from "@/components/StorageLedger";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ViewToggle } from "@/components/ViewToggle";
@@ -12,7 +11,9 @@ import { VisibilityBadge } from "@/components/VisibilityBadge";
 import { useStorageStats } from "@/features/files/queries";
 import { api } from "@/lib/api";
 import { formatBytes, formatWhen, percent } from "@/lib/format";
-import type { FileItem, Page } from "@/lib/types";
+import { useIsDemo, useMeta } from "@/lib/meta";
+import type { FileItem, Page, StorageStats } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useViewMode } from "@/lib/viewMode";
 
 /** Opens the file's own list, filtered to it. */
@@ -27,6 +28,83 @@ function greeting(): string {
   return "Good evening";
 }
 
+/**
+ * Storage at a glance. The headline is how much of the account's allowance is
+ * used. The bar splits that into what is really kept on disk (solid) and what
+ * identical files would have added if each copy were stored again (hatched).
+ */
+function Summary({ stats, limit }: { stats: StorageStats; limit: number }) {
+  const used = stats.logical_bytes;
+  const onDiskPct = limit > 0 ? (stats.physical_bytes / limit) * 100 : 0;
+  const savedPct = limit > 0 ? (stats.saved_bytes / limit) * 100 : 0;
+  const counts = [
+    { label: "Files", value: stats.file_count, to: "/files" },
+    { label: "Public links", value: stats.public_count, to: "/files?visibility=public" },
+    { label: "Shared with you", value: stats.shared_with_me_count, to: "/shared" },
+  ];
+
+  return (
+    <section className="grid rounded-xl border bg-card lg:grid-cols-[1.15fr_1fr]" aria-labelledby="storage-heading">
+      <div className="p-6">
+        <h2 id="storage-heading" className="text-sm font-medium text-muted-foreground">
+          Storage
+        </h2>
+        <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
+          <span className="text-4xl font-semibold tracking-tight">{formatBytes(used)}</span>
+          <span className="text-muted-foreground">of {formatBytes(limit)} used</span>
+        </p>
+
+        <div
+          role="img"
+          aria-label={`${formatBytes(stats.physical_bytes)} on disk, ${formatBytes(stats.saved_bytes)} saved by deduplication, out of ${formatBytes(limit)}`}
+          className="mt-5 flex h-2.5 overflow-hidden rounded-full bg-muted"
+        >
+          {/* A sliver stays visible even when the account is nearly empty. */}
+          {used > 0 && <div className="bg-primary" style={{ width: `${Math.max(onDiskPct, 0.8)}%` }} />}
+          {stats.saved_bytes > 0 && <div className="hatch-saved" style={{ width: `${Math.max(savedPct, 0.8)}%` }} />}
+        </div>
+
+        <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <li className="flex items-center gap-2">
+            <span className="size-2.5 rounded-full bg-primary" aria-hidden="true" />
+            <span className="text-muted-foreground">On disk</span>
+            <span className="font-medium">{formatBytes(stats.physical_bytes)}</span>
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="hatch-saved size-2.5 rounded-full" aria-hidden="true" />
+            <span className="text-muted-foreground">Saved by deduplication</span>
+            <span className="font-medium">
+              {formatBytes(stats.saved_bytes)}
+              {stats.saved_bytes > 0 && <span className="font-normal text-muted-foreground"> ({percent(stats.saved_bytes, used)}%)</span>}
+            </span>
+          </li>
+        </ul>
+      </div>
+
+      <dl className="grid grid-cols-3 border-t lg:border-t-0 lg:border-l">
+        {counts.map((count, i) => (
+          <Link
+            key={count.label}
+            to={count.to}
+            className={cn(
+              "group flex flex-col justify-center gap-1 px-4 py-5 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none sm:px-5",
+              i > 0 && "border-l",
+              i === counts.length - 1 && "rounded-br-xl lg:rounded-tr-xl",
+            )}
+          >
+            <dd className="text-4xl font-semibold tracking-tight">{count.value.toLocaleString()}</dd>
+            {/* Room for two lines on narrow screens, so the three numbers stay level. */}
+            <dt className="flex min-h-10 items-start gap-1 text-sm leading-5 text-muted-foreground lg:min-h-0 lg:items-center lg:whitespace-nowrap">
+              {count.label}
+              <ArrowRightIcon className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
+            </dt>
+          </Link>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 /** The first page after signing in: where things stand, and the newest files. */
 export function HomePage() {
   const user = useUser();
@@ -37,60 +115,29 @@ export function HomePage() {
   });
 
   const s = stats.data;
-  const savedPct = s ? percent(s.saved_bytes, s.logical_bytes) : 0;
   const [view] = useViewMode();
+  const meta = useMeta();
+  const readOnly = useIsDemo(user.email);
   const items = recent.data?.items ?? [];
 
   return (
     <>
-      <div className="mb-6">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          {greeting()}, {user.name.split(" ")[0]}
-        </h1>
-        <p className="mt-1 text-muted-foreground">Here's what's in your vault.</p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">
+            {greeting()}, {user.name.split(" ")[0]}
+          </h1>
+          <p className="mt-1 text-muted-foreground">Here's what's in your vault.</p>
+        </div>
+        {!readOnly && (
+          <Link to="/files?upload=1" className={buttonVariants()}>
+            <UploadIcon />
+            Upload files
+          </Link>
+        )}
       </div>
 
-      {/* One summary: the headline figure on the left, the counts beside it. */}
-      {s ? (
-        <section className="grid overflow-hidden rounded-xl border lg:grid-cols-[1.5fr_1fr]" aria-labelledby="storage-heading">
-          <div className="relative bg-ink p-6 text-ink-foreground">
-            <div className="hatch-texture pointer-events-none absolute inset-0" aria-hidden="true" />
-            <div className="relative">
-              <h2 id="storage-heading" className="text-sm text-ink-foreground/70">
-                Space saved by storing identical files once
-              </h2>
-              <p className="mt-1 text-6xl leading-none font-semibold tracking-tight">{savedPct}%</p>
-              <div className="dark mt-6">
-                <StorageLedger logicalBytes={s.logical_bytes} physicalBytes={s.physical_bytes} className="[&_dt]:text-ink-foreground/70" />
-              </div>
-            </div>
-          </div>
-
-          <dl className="divide-y bg-card">
-            {[
-              { icon: FilesIcon, label: "Files", value: s.file_count.toLocaleString(), note: `${formatBytes(s.logical_bytes)} in total`, to: "/files" },
-              { icon: GlobeIcon, label: "Public links", value: s.public_count.toLocaleString(), note: "Open to anyone with the link", to: "/files?visibility=public", exposed: true },
-              { icon: UsersIcon, label: "Shared with you", value: s.shared_with_me_count.toLocaleString(), note: "Files from other people", to: "/shared" },
-            ].map((row) => (
-              <Link
-                key={row.label}
-                to={row.to}
-                className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-              >
-                <row.icon className={row.exposed ? "size-5 text-exposed" : "size-5 text-primary"} aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <dt className="text-sm font-medium">{row.label}</dt>
-                  <p className="truncate text-xs text-muted-foreground">{row.note}</p>
-                </div>
-                <dd className="text-2xl font-semibold tracking-tight">{row.value}</dd>
-                <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-              </Link>
-            ))}
-          </dl>
-        </section>
-      ) : (
-        <Skeleton className="h-52 rounded-xl" />
-      )}
+      {s ? <Summary stats={s} limit={meta.max_account_bytes} /> : <Skeleton className="h-40 rounded-xl" />}
 
       <section className="mt-8" aria-labelledby="recent-heading">
         <div className="mb-3 flex items-center gap-2">

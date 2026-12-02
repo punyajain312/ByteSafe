@@ -29,7 +29,7 @@ export function StorageLedger({ logicalBytes, physicalBytes, className, compact 
       <div
         role="img"
         aria-label={summary}
-        className={cn("flex w-full overflow-hidden rounded-sm bg-muted", compact ? "h-2" : "h-3")}
+        className={cn("flex w-full overflow-hidden rounded-full bg-muted", compact ? "h-2" : "h-2.5")}
       >
         {logicalBytes > 0 && (
           <>
@@ -46,12 +46,12 @@ export function StorageLedger({ logicalBytes, physicalBytes, className, compact 
       ) : (
         <dl className="tabular grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
           <div className="flex items-center gap-2">
-            <span className="size-2.5 rounded-[2px] bg-primary" aria-hidden="true" />
+            <span className="size-2.5 rounded-full bg-primary" aria-hidden="true" />
             <dt className="text-muted-foreground">Stored on disk</dt>
             <dd className="ml-auto font-medium">{formatBytes(physicalBytes)}</dd>
           </div>
           <div className="flex items-center gap-2">
-            <span className="hatch-saved size-2.5 rounded-[2px]" aria-hidden="true" />
+            <span className="hatch-saved size-2.5 rounded-full" aria-hidden="true" />
             <dt className="text-muted-foreground">Saved by deduplication</dt>
             <dd className="ml-auto font-medium">
               {formatBytes(saved)}
