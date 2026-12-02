@@ -96,4 +96,13 @@ export interface AdminStats {
   total_downloads: number;
   uploads_by_day: { day: string; count: number; bytes: number }[];
   by_kind: { kind: FileKind; count: number; bytes: number }[];
+  top_users: AdminUser[];
+  recent_files: AdminFile[];
+}
+
+/** Server settings the frontend needs, from GET /meta. */
+export interface Meta {
+  max_upload_bytes: number;
+  /** Present when the server has sample data and a shared account to try. */
+  demo: { email: string; password: string } | null;
 }

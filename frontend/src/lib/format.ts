@@ -63,3 +63,24 @@ export function initials(name: string): string {
   if (parts.length === 0) return "?";
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
+
+/** Image types the server can make a thumbnail of. */
+export function hasThumbnail(mime: string): boolean {
+  return mime === "image/png" || mime === "image/jpeg" || mime === "image/gif" || mime === "image/webp";
+}
+
+export const KIND_SINGULAR: Record<FileKind, string> = {
+  image: "Image",
+  video: "Video",
+  audio: "Audio",
+  document: "Document",
+  archive: "Archive",
+  other: "File",
+};
+
+/** A stable hue for a name, so the same person always gets the same colour. */
+export function hueFor(text: string): number {
+  let hash = 0;
+  for (const ch of text) hash = (hash * 31 + ch.codePointAt(0)!) % 360;
+  return hash;
+}

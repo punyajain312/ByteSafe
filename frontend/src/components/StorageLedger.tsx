@@ -44,7 +44,7 @@ export function StorageLedger({ logicalBytes, physicalBytes, className, compact 
           {saved > 0 && <span className="text-foreground"> · {savedPct}% saved</span>}
         </p>
       ) : (
-        <dl className="tabular grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+        <dl className="tabular grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
           <div className="flex items-center gap-2">
             <span className="size-2.5 rounded-[2px] bg-primary" aria-hidden="true" />
             <dt className="text-muted-foreground">Stored on disk</dt>

@@ -7,8 +7,8 @@ import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api, ApiError, errorMessage, publicDownloadUrl } from "@/lib/api";
-import { formatBytes, formatWhen } from "@/lib/format";
+import { api, ApiError, errorMessage, publicDownloadUrl, publicThumbnailUrl } from "@/lib/api";
+import { formatBytes, formatWhen, hasThumbnail } from "@/lib/format";
 import type { PublicFile } from "@/lib/types";
 
 /** The page a public link opens. No sign-in needed. */
@@ -30,7 +30,7 @@ export function SharedLinkPage() {
         <ThemeToggle />
       </header>
       <main className="grid flex-1 place-items-center px-4 pb-16">
-        <div className="w-full max-w-md rounded-xl border bg-card p-6 shadow-sm">
+        <div className="w-full max-w-md overflow-hidden rounded-2xl border bg-card p-6 shadow-lift">
           {file.isPending ? (
             <div className="space-y-3" role="status" aria-label="Loading file">
               <Skeleton className="h-10 w-10" />
@@ -51,7 +51,11 @@ export function SharedLinkPage() {
             </>
           ) : (
             <>
-              <FileGlyph mime={file.data.mime_type} className="size-10 [&_svg]:size-5" />
+              {hasThumbnail(file.data.mime_type) ? (
+                <img src={publicThumbnailUrl(file.data.share_id)} alt="" className="-mx-6 -mt-6 mb-5 block max-h-64 w-[calc(100%+3rem)] max-w-none bg-muted object-cover" />
+              ) : (
+                <FileGlyph mime={file.data.mime_type} className="size-12 rounded-xl [&_svg]:size-6" />
+              )}
               <h1 className="mt-4 text-xl font-semibold tracking-tight break-words">{file.data.filename}</h1>
               <p className="tabular mt-1 text-sm text-muted-foreground">
                 {formatBytes(file.data.size)} · shared by {file.data.owner_name} {formatWhen(file.data.shared_at)}

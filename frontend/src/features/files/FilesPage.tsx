@@ -1,14 +1,11 @@
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  DownloadIcon,
   GlobeIcon,
-  LinkIcon,
+  LayoutGridIcon,
+  ListIcon,
   LockIcon,
-  MoreHorizontalIcon,
-  PencilIcon,
   SearchIcon,
-  Share2Icon,
   Trash2Icon,
   UploadIcon,
   UsersIcon,
@@ -18,17 +15,10 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { FileGlyph } from "@/components/FileGlyph";
+import { FileThumb } from "@/components/FileThumb";
 import { Pagination } from "@/components/Pagination";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -37,16 +27,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { VisibilityBadge } from "@/components/VisibilityBadge";
 import { PageHeader } from "@/components/PageHeader";
 import { downloadWithAuth, errorMessage } from "@/lib/api";
-import { copyText } from "@/lib/clipboard";
 import { formatBytes, formatDateTime, formatWhen, KIND_LABELS } from "@/lib/format";
+import { useMeta } from "@/lib/meta";
 import type { FileItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { PAGE_SIZE, shareUrl, useFileMutations, useFiles, useInvalidateFiles, type FileQuery } from "./queries";
+import { FileActions, type FileHandlers } from "./FileActions";
+import { FileCard } from "./FileCard";
+import { PreviewDialog } from "./PreviewDialog";
+import { PAGE_SIZE, useFileMutations, useFiles, useInvalidateFiles, type FileQuery } from "./queries";
 import { RenameDialog } from "./RenameDialog";
 import { ShareDialog } from "./ShareDialog";
 import { UploadPanel } from "./UploadPanel";
-import { MAX_UPLOAD_BYTES, useUploads } from "./useUploads";
+import { useUploads } from "./useUploads";
 
 const KIND_OPTIONS = [{ value: "all", label: "All types" }, ...Object.entries(KIND_LABELS).map(([value, label]) => ({ value, label }))];
 const VISIBILITY_OPTIONS = [
@@ -135,14 +128,19 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch]);
 
+  // The layout is remembered in the URL too. Grid is the default.
+  const view: "grid" | "list" = params.get("view") === "list" ? "list" : "grid";
+
+  const meta = useMeta();
   const files = useFiles(query);
   const mutations = useFileMutations();
   const invalidate = useInvalidateFiles();
-  const uploads = useUploads(invalidate);
+  const uploads = useUploads(invalidate, meta.max_upload_bytes);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<FileItem | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<FileItem[] | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -151,6 +149,7 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
   const total = files.data?.total ?? 0;
   const filtered = Boolean(query.q || query.kind || query.visibility);
   const sharing = items.find((f) => f.id === sharingId) ?? null;
+  const opened = items.find((f) => f.id === openId) ?? null;
 
   // Drop ids from the selection once they are no longer on screen.
   useEffect(() => {
@@ -187,6 +186,14 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
       toast.error(errorMessage(err));
     }
   }
+
+  const handlers: FileHandlers = {
+    open: (file) => setOpenId(file.id),
+    download: (file) => void download(file),
+    share: (file) => setSharingId(file.id),
+    rename: setRenaming,
+    remove: (file) => setDeleting([file]),
+  };
 
   async function bulk(action: "publish" | "unpublish") {
     try {
@@ -317,11 +324,34 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
             Clear filters
           </Button>
         )}
+        <div className="ml-auto flex rounded-lg border p-0.5" role="group" aria-label="Layout">
+          <Button
+            variant={view === "grid" ? "secondary" : "ghost"}
+            size="icon-sm"
+            aria-label="Grid view"
+            aria-pressed={view === "grid"}
+            onClick={() => update({ view: "" }, false)}
+          >
+            <LayoutGridIcon />
+          </Button>
+          <Button
+            variant={view === "list" ? "secondary" : "ghost"}
+            size="icon-sm"
+            aria-label="List view"
+            aria-pressed={view === "list"}
+            onClick={() => update({ view: "list" }, false)}
+          >
+            <ListIcon />
+          </Button>
+        </div>
       </div>
 
       {selectedItems.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border bg-primary-soft px-3 py-2" role="region" aria-label="Actions for selected files">
-          <p className="tabular mr-auto text-sm font-medium">{selectedItems.length} selected</p>
+          <p className="tabular text-sm font-medium">{selectedItems.length} selected</p>
+          <Button variant="ghost" size="sm" className="mr-auto" onClick={() => setSelected(allSelected ? new Set() : new Set(items.map((f) => f.id)))}>
+            {allSelected ? "Clear selection" : "Select all on this page"}
+          </Button>
           {owned && (
             <>
               <Button variant="outline" size="sm" disabled={mutations.bulk.isPending} onClick={() => bulk("publish")}>
@@ -341,13 +371,27 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
         </div>
       )}
 
-      <div className={cn("overflow-hidden rounded-lg border bg-card transition-opacity", files.isPlaceholderData && "opacity-60")}>
+      <div
+        className={cn(
+          "transition-opacity",
+          (view === "list" || (!files.isPending && items.length === 0)) && "overflow-hidden rounded-xl border bg-card",
+          files.isPlaceholderData && "opacity-60",
+        )}
+      >
         {files.isPending ? (
-          <div className="space-y-px p-3" role="status" aria-label="Loading files">
-            {Array.from({ length: 6 }, (_, i) => (
-              <Skeleton key={i} className="h-11" />
-            ))}
-          </div>
+          view === "grid" ? (
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" role="status" aria-label="Loading files">
+              {Array.from({ length: 8 }, (_, i) => (
+                <Skeleton key={i} className="aspect-[4/3.6] rounded-xl" />
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-px p-3" role="status" aria-label="Loading files">
+              {Array.from({ length: 6 }, (_, i) => (
+                <Skeleton key={i} className="h-11" />
+              ))}
+            </div>
+          )
         ) : files.isError ? (
           <Empty>
             <EmptyHeader>
@@ -371,7 +415,7 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
                 {filtered
                   ? "Try a different search, or clear the filters."
                   : owned
-                    ? `Drop files anywhere on this page, or choose them from your computer. Up to ${formatBytes(MAX_UPLOAD_BYTES)} each.`
+                    ? `Drop files anywhere on this page, or choose them from your computer. Up to ${formatBytes(meta.max_upload_bytes)} each.`
                     : "When someone shares a file with your email address, it appears here."}
               </EmptyDescription>
             </EmptyHeader>
@@ -384,6 +428,19 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
               </EmptyContent>
             )}
           </Empty>
+        ) : view === "grid" ? (
+          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+            {items.map((file) => (
+              <FileCard
+                key={file.id}
+                file={file}
+                owned={owned}
+                selected={selected.has(file.id)}
+                onSelect={(on) => toggle(file.id, on)}
+                handlers={handlers}
+              />
+            ))}
+          </ul>
         ) : (
           <Table>
             <TableHeader>
@@ -417,11 +474,16 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
                   </TableCell>
                   <TableCell className="max-w-0">
                     <div className="flex items-center gap-3">
-                      <FileGlyph mime={file.mime_type} />
+                      <FileThumb fileId={file.id} mime={file.mime_type} variant="row" />
                       <div className="min-w-0">
-                        <p className="truncate font-medium" title={file.filename}>
+                        <button
+                          type="button"
+                          onClick={() => setOpenId(file.id)}
+                          title={file.filename}
+                          className="block max-w-full truncate rounded font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
                           {file.filename}
-                        </p>
+                        </button>
                         <p className="tabular truncate text-xs text-muted-foreground sm:hidden">
                           {formatBytes(file.size)} · {formatWhen(file.created_at)}
                         </p>
@@ -450,38 +512,7 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
                     {formatWhen(file.created_at)}
                   </TableCell>
                   <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${file.filename}`} />}>
-                        <MoreHorizontalIcon />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="min-w-48">
-                        <DropdownMenuItem onClick={() => download(file)}>
-                          <DownloadIcon />
-                          Download
-                        </DropdownMenuItem>
-                        {owned && (
-                          <DropdownMenuItem onClick={() => setSharingId(file.id)}>
-                            <Share2Icon />
-                            Share
-                          </DropdownMenuItem>
-                        )}
-                        {file.share_id && (
-                          <DropdownMenuItem onClick={() => copyText(shareUrl(file.share_id!), "Link copied")}>
-                            <LinkIcon />
-                            Copy public link
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem onClick={() => setRenaming(file)}>
-                          <PencilIcon />
-                          Rename
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onClick={() => setDeleting([file])}>
-                          <Trash2Icon />
-                          {owned ? "Delete" : "Remove from my files"}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <FileActions file={file} owned={owned} handlers={handlers} />
                   </TableCell>
                 </TableRow>
               ))}
@@ -505,6 +536,7 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
         </div>
       )}
 
+      <PreviewDialog file={opened} owned={owned} handlers={handlers} onClose={() => setOpenId(null)} />
       <RenameDialog file={renaming} onClose={() => setRenaming(null)} />
       <ShareDialog file={sharing} onClose={() => setSharingId(null)} />
       <ConfirmDialog

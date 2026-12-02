@@ -4,6 +4,7 @@ import {
   FilesIcon,
   FolderLockIcon,
   GaugeIcon,
+  HouseIcon,
   LogOutIcon,
   SettingsIcon,
   ShieldIcon,
@@ -17,7 +18,7 @@ import { useAuth, useUser } from "@/auth/context";
 import { LogoMark } from "@/components/Logo";
 import { StorageLedger } from "@/components/StorageLedger";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/UserAvatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,7 +46,6 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { useStorageStats } from "@/features/files/queries";
-import { initials } from "@/lib/format";
 
 interface NavItem {
   to: string;
@@ -96,11 +96,7 @@ function UserMenu() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger render={<SidebarMenuButton size="lg" aria-label="Account menu" />}>
-            <Avatar className="size-8 rounded-md">
-              <AvatarFallback className="rounded-md bg-primary text-xs font-semibold text-primary-foreground">
-                {initials(user.name)}
-              </AvatarFallback>
-            </Avatar>
+            <UserAvatar name={user.name} className="rounded-lg" />
             <span className="grid flex-1 text-left leading-tight">
               <span className="truncate text-sm font-medium">{user.name}</span>
               <span className="truncate text-xs text-muted-foreground">{user.email}</span>
@@ -132,6 +128,7 @@ export function AppShell() {
   const stats = useStorageStats();
 
   const vault: NavItem[] = [
+    { to: "/home", label: "Home", icon: HouseIcon },
     { to: "/files", label: "My files", icon: FilesIcon },
     { to: "/shared", label: "Shared with me", icon: UsersIcon, badge: stats.data?.shared_with_me_count },
     { to: "/explore", label: "Public files", icon: CompassIcon },
@@ -149,7 +146,7 @@ export function AppShell() {
         <SidebarHeader>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton size="lg" render={<NavLink to="/files" />}>
+              <SidebarMenuButton size="lg" render={<NavLink to="/home" />}>
                 <span className="grid size-8 place-items-center rounded-md bg-primary text-primary-foreground">
                   <LogoMark className="size-5" />
                 </span>
@@ -186,7 +183,7 @@ export function AppShell() {
             <ThemeToggle />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6">
           <Outlet />
         </main>
       </SidebarInset>

@@ -28,7 +28,7 @@ export function RequireAuth() {
 export function RequireAdmin() {
   const { user } = useAuth();
   if (user === undefined) return <Checking />;
-  if (user?.role !== "admin") return <Navigate to="/files" replace />;
+  if (user?.role !== "admin") return <Navigate to="/home" replace />;
   return <Outlet />;
 }
 
@@ -39,7 +39,7 @@ export function GuestOnly() {
   if (user === undefined) return <Checking />;
   if (user) {
     const from = (location.state as { from?: string } | null)?.from;
-    return <Navigate to={from ?? "/files"} replace />;
+    return <Navigate to={from ?? "/home"} replace />;
   }
   return <Outlet />;
 }

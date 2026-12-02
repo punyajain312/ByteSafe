@@ -159,6 +159,21 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   return (await res.json()) as T;
 }
 
+/**
+ * Fetches something that needs the caller's token (a thumbnail, a preview) and
+ * returns a local URL for it. An <img src> cannot send an Authorization
+ * header, so the bytes are fetched here and handed to the image as a blob.
+ */
+export async function fetchObjectUrl(path: string, signal?: AbortSignal): Promise<string> {
+  const res = await raw(path, { signal });
+  return URL.createObjectURL(await res.blob());
+}
+
+/** Fetches a file's bytes with the caller's token. */
+export async function fetchBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  return (await raw(path, { signal })).blob();
+}
+
 /** Fetches a file with the caller's token and saves it through the browser. */
 export async function downloadWithAuth(path: string, filename: string) {
   const res = await raw(path);
@@ -179,6 +194,10 @@ function saveBlob(blob: Blob, filename: string) {
 
 export function publicDownloadUrl(shareId: string) {
   return `${BASE}/public/files/${shareId}/download`;
+}
+
+export function publicThumbnailUrl(shareId: string) {
+  return `${BASE}/public/files/${shareId}/thumbnail`;
 }
 
 /**

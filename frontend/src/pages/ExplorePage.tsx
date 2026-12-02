@@ -10,8 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/PageHeader";
-import { api, errorMessage, publicDownloadUrl } from "@/lib/api";
-import { formatBytes, formatWhen } from "@/lib/format";
+import { api, errorMessage, publicDownloadUrl, publicThumbnailUrl } from "@/lib/api";
+import { formatBytes, formatWhen, hasThumbnail } from "@/lib/format";
 import type { Page, PublicFile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -94,7 +94,11 @@ export function ExplorePage() {
                 <TableRow key={file.share_id}>
                   <TableCell className="max-w-0">
                     <div className="flex items-center gap-3">
-                      <FileGlyph mime={file.mime_type} />
+                      {hasThumbnail(file.mime_type) ? (
+                        <img src={publicThumbnailUrl(file.share_id)} alt="" loading="lazy" className="size-9 shrink-0 rounded-lg bg-muted object-cover" />
+                      ) : (
+                        <FileGlyph mime={file.mime_type} />
+                      )}
                       <div className="min-w-0">
                         <p className="truncate font-medium" title={file.filename}>
                           {file.filename}

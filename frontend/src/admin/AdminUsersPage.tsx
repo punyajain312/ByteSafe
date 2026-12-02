@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { useUser } from "@/auth/context";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,7 +17,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/PageHeader";
 import { api, errorMessage } from "@/lib/api";
-import { formatBytes, formatWhen, initials } from "@/lib/format";
+import { formatBytes, formatWhen } from "@/lib/format";
 import type { AdminUser, Role } from "@/lib/types";
 
 import { AdminTable } from "./AdminTable";
@@ -81,9 +81,7 @@ export function AdminUsersPage() {
                   <TableRow key={user.id}>
                     <TableCell className="max-w-0">
                       <div className="flex items-center gap-3">
-                        <Avatar className="size-8">
-                          <AvatarFallback className="text-xs">{initials(user.name)}</AvatarFallback>
-                        </Avatar>
+                        <UserAvatar name={user.name} />
                         <div className="min-w-0 leading-tight">
                           <p className="truncate font-medium">
                             {user.name}

@@ -26,8 +26,13 @@ func TestDemoData(t *testing.T) {
 	files := a.count(`SELECT COUNT(*) FROM files`)
 	distinct := a.count(`SELECT COUNT(*) FROM file_blobs`)
 	eq(t, "sample people", people, 15)
-	if files < 100 || distinct != 30 {
-		t.Errorf("files = %d, distinct = %d; want over 100 files backed by 30 distinct contents", files, distinct)
+	if files < 150 || distinct < 100 || distinct >= files {
+		t.Errorf("files = %d, distinct = %d; want over 150 files backed by 100 or more distinct contents", files, distinct)
+	}
+	// Believable savings: a real shared drive is neither all duplicates nor none.
+	saved := a.count(`SELECT (100 * (1 - (SELECT SUM(size) FROM file_blobs)::float / (SELECT SUM(size) FROM files)))::int`)
+	if saved < 25 || saved > 60 {
+		t.Errorf("deduplication saves %d%%, want between 25%% and 60%%", saved)
 	}
 	eq(t, "blobs on disk", a.blobsOnDisk(), distinct)
 
@@ -64,8 +69,18 @@ func TestDemoData(t *testing.T) {
 	a.req("GET", "/meta").do().expect("meta", http.StatusOK).decode(&meta)
 	visitor := a.login(meta.Demo.Email, meta.Demo.Password)
 	mine := a.files(visitor.Token, "?owned=true")
-	if mine.Total < 14 {
-		t.Errorf("demo account has %d files, want at least 14", mine.Total)
+	if mine.Total < 20 {
+		t.Errorf("demo account has %d files, want at least 20", mine.Total)
+	}
+	if pictures := a.files(visitor.Token, "?owned=true&kind=image").Total; pictures < 6 {
+		t.Errorf("demo account has %d pictures, want at least 6", pictures)
+	}
+	var own struct {
+		SavedBytes int64 `json:"saved_bytes"`
+	}
+	a.req("GET", "/me/stats").as(visitor.Token).do().expect("demo account stats", http.StatusOK).decode(&own)
+	if own.SavedBytes <= 0 {
+		t.Error("demo account's own storage shows no deduplication")
 	}
 	if a.files(visitor.Token, "?visibility=shared").Total == 0 {
 		t.Error("demo account has nothing under Shared with me")

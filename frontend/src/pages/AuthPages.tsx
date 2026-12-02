@@ -1,7 +1,9 @@
+import { CheckIcon } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { useAuth } from "@/auth/context";
+import { useDemoLogin } from "@/auth/useDemoLogin";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -9,23 +11,56 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/api";
 
+const POINTS = [
+  "Identical files are stored once, however many times they're uploaded",
+  "Share with one person by email, or with anyone through a link",
+  "Private by default, and access ends the moment you remove it",
+];
+
 function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
   return (
-    <div className="flex min-h-svh flex-col">
-      <header className="flex items-center justify-between px-4 py-3 sm:px-6">
-        <Link to="/" className="rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-          <Logo />
+    <div className="grid min-h-svh lg:grid-cols-[1fr_1.1fr]">
+      {/* Brand panel: only on wide screens, where there is room for it. */}
+      <aside className="dark relative isolate hidden flex-col justify-between overflow-hidden bg-ink p-10 text-ink-foreground lg:flex">
+        <div className="hatch-texture pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
+        <Link to="/" className="self-start rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+          <Logo className="text-lg" />
         </Link>
-        <ThemeToggle />
-      </header>
-      <main className="grid flex-1 place-items-center px-4 pb-16">
-        <div className="w-full max-w-sm">
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
-          <div className="mt-6">{children}</div>
-          <p className="mt-6 text-sm text-muted-foreground">{footer}</p>
+        <div>
+          <p className="max-w-md text-4xl leading-[1.08] font-semibold tracking-tight text-balance">
+            A file vault that never stores the same file twice.
+          </p>
+          <ul className="mt-8 space-y-3 text-ink-foreground/80">
+            {POINTS.map((point) => (
+              <li key={point} className="flex gap-3">
+                <CheckIcon className="mt-0.5 size-5 shrink-0 text-saved" aria-hidden="true" />
+                {point}
+              </li>
+            ))}
+          </ul>
         </div>
-      </main>
+        <div className="flex h-2.5 max-w-sm overflow-hidden rounded-sm bg-white/10" aria-hidden="true">
+          <div className="w-3/5 bg-saved" />
+          <div className="hatch-saved flex-1 opacity-70" />
+        </div>
+      </aside>
+
+      <div className="flex flex-col">
+        <header className="flex items-center justify-between px-4 py-3 sm:px-6">
+          <Link to="/" className="rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:invisible">
+            <Logo />
+          </Link>
+          <ThemeToggle />
+        </header>
+        <main className="grid flex-1 place-items-center px-4 pb-16">
+          <div className="w-full max-w-sm">
+            <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+            <p className="mt-1.5 text-muted-foreground">{subtitle}</p>
+            <div className="mt-7">{children}</div>
+            <p className="mt-6 text-sm text-muted-foreground">{footer}</p>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
@@ -33,9 +68,28 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
 function FormError({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+    <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
       {message}
     </p>
+  );
+}
+
+/** Offers the shared sample account under the form, when there is one. */
+function DemoOption() {
+  const demo = useDemoLogin();
+  if (!demo.available) return null;
+  return (
+    <>
+      <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />
+        or
+        <span className="h-px flex-1 bg-border" />
+      </div>
+      <Button type="button" variant="outline" size="lg" className="h-10 w-full" disabled={demo.busy} onClick={demo.enter}>
+        {demo.busy ? "Opening the demo…" : "Look around the demo account"}
+      </Button>
+      <p className="mt-2 text-center text-xs text-muted-foreground">A shared account filled with sample files.</p>
+    </>
   );
 }
 
@@ -71,20 +125,21 @@ export function LoginPage() {
         </>
       }
     >
-      <form onSubmit={submit} className="grid gap-4" noValidate={false}>
+      <form onSubmit={submit} className="grid gap-4">
         <FormError message={error} />
         <div className="grid gap-2">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+          <Input id="email" type="email" autoComplete="email" className="h-10" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="password">Password</Label>
-          <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <Input id="password" type="password" autoComplete="current-password" className="h-10" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </div>
-        <Button type="submit" size="lg" disabled={busy}>
+        <Button type="submit" size="lg" className="h-10" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      <DemoOption />
     </AuthLayout>
   );
 }
@@ -126,11 +181,11 @@ export function SignupPage() {
         <FormError message={error} />
         <div className="grid gap-2">
           <Label htmlFor="name">Name</Label>
-          <Input id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus />
+          <Input id="name" autoComplete="name" className="h-10" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Input id="email" type="email" autoComplete="email" className="h-10" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="password">Password</Label>
@@ -138,6 +193,7 @@ export function SignupPage() {
             id="password"
             type="password"
             autoComplete="new-password"
+            className="h-10"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             minLength={8}
@@ -149,10 +205,11 @@ export function SignupPage() {
             At least 8 characters.
           </p>
         </div>
-        <Button type="submit" size="lg" disabled={busy}>
+        <Button type="submit" size="lg" className="h-10" disabled={busy}>
           {busy ? "Creating account…" : "Create account"}
         </Button>
       </form>
+      <DemoOption />
     </AuthLayout>
   );
 }

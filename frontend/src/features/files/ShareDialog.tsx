@@ -2,15 +2,15 @@ import { CopyIcon, GlobeIcon, LockIcon, XIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/UserAvatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { formatWhen, initials } from "@/lib/format";
+import { formatWhen } from "@/lib/format";
 import type { FileItem } from "@/lib/types";
 
 import { shareUrl, useFileMutations, useRecipients } from "./queries";
@@ -92,9 +92,7 @@ export function ShareDialog({ file, onClose }: { file: FileItem | null; onClose:
             <ul className="divide-y rounded-md border">
               {people.map((person) => (
                 <li key={person.email} className="flex items-center gap-3 px-3 py-2">
-                  <Avatar className="size-7">
-                    <AvatarFallback className="text-[0.65rem]">{initials(person.name || person.email)}</AvatarFallback>
-                  </Avatar>
+                  <UserAvatar name={person.name || person.email} className="size-7 text-[0.65rem]" />
                   <div className="min-w-0 flex-1 leading-tight">
                     <p className="truncate text-sm">{person.name || person.email}</p>
                     <p className="truncate text-xs text-muted-foreground">

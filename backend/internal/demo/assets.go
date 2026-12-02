@@ -126,10 +126,11 @@ func tone(seed uint64, seconds int) func(io.Writer) error {
 			}
 			pos := float64(i%(rate/2)) / float64(rate/2)
 			envelope := math.Sin(pos * math.Pi) // fade each note in and out
-			v := int16(envelope * 9000 * math.Sin(2*math.Pi*freq*float64(i)/rate))
-			if err := binary.Write(bw, binary.LittleEndian, v); err != nil {
-				return err
-			}
+			v := uint16(int16(envelope * 9000 * math.Sin(2*math.Pi*freq*float64(i)/rate)))
+			// Two bytes, little-endian. Written directly: this loop runs
+			// millions of times, and binary.Write is slow per call.
+			bw.WriteByte(byte(v))
+			bw.WriteByte(byte(v >> 8))
 		}
 		return bw.Flush()
 	}
@@ -258,9 +259,10 @@ func jsonFile(seed uint64, items int) func(io.Writer) error {
 	}
 }
 
-// catalog is every distinct sample file. Many people "upload" the same one,
-// which is what makes deduplication visible in the numbers.
-func catalog() []*asset {
+// shared returns the files that circulate between people: brand assets,
+// decks, recordings. Many people keep a copy of the same one, which is what
+// makes deduplication visible in the numbers.
+func shared() []*asset {
 	a := func(name, mime string, write func(io.Writer) error) *asset {
 		return &asset{name: name, mimeType: mime, write: write}
 	}
@@ -268,36 +270,49 @@ func catalog() []*asset {
 		a("brand-guidelines.pdf", "application/pdf", pdf("Brand guidelines", 101, 2_600_000)),
 		a("Q3-board-deck.pdf", "application/pdf", pdf("Q3 board deck", 102, 3_400_000)),
 		a("employee-handbook.pdf", "application/pdf", pdf("Employee handbook", 103, 1_900_000)),
-		a("vendor-contract-signed.pdf", "application/pdf", pdf("Vendor contract", 104, 640_000)),
-		a("invoice-2026-0418.pdf", "application/pdf", pdf("Invoice 2026-0418", 105, 180_000)),
 		a("security-review.pdf", "application/pdf", pdf("Security review", 106, 1_100_000)),
 
-		a("hero-banner.png", "image/png", picture(1, 1600, 900)),
-		a("team-offsite.png", "image/png", picture(2, 1400, 934)),
-		a("product-screenshot.png", "image/png", picture(3, 1440, 900)),
-		a("logo-on-green.png", "image/png", picture(6, 1000, 1000)),
-		a("launch-poster.png", "image/png", picture(4, 1080, 1350)),
-		a("dashboard-mockup.png", "image/png", picture(5, 1600, 1000)),
-		a("avatar-set.png", "image/png", picture(8, 1200, 800)),
-		a("event-backdrop.png", "image/png", picture(9, 1800, 900)),
-		a("pattern-tile.png", "image/png", picture(10, 900, 900)),
-		a("cover-option-b.png", "image/png", picture(11, 1500, 1000)),
+		a("hero-banner.png", "image/png", picture(1, 960, 540)),
+		a("team-offsite.png", "image/png", picture(2, 840, 560)),
+		a("product-screenshot.png", "image/png", picture(3, 860, 540)),
+		a("logo-on-green.png", "image/png", picture(6, 600, 600)),
+		a("launch-poster.png", "image/png", picture(4, 650, 810)),
+		a("event-backdrop.png", "image/png", picture(9, 1080, 540)),
 
-		a("all-hands-recording.wav", "audio/wav", tone(201, 150)),
-		a("customer-call-0412.wav", "audio/wav", tone(202, 95)),
+		a("all-hands-recording.wav", "audio/wav", tone(201, 110)),
 		a("podcast-intro.wav", "audio/wav", tone(203, 40)),
-		a("voice-memo.wav", "audio/wav", tone(204, 22)),
 
-		a("design-assets.zip", "application/zip", archive(301, 9)),
-		a("source-backup-nov.zip", "application/zip", archive(302, 12)),
-		a("photos-offsite.zip", "application/zip", archive(303, 7)),
+		a("design-assets.zip", "application/zip", archive(301, 7)),
 		a("fonts.zip", "application/zip", archive(304, 3)),
 
 		a("sales-2026.csv", "text/csv", csvFile(401, 9000)),
-		a("customers-export.csv", "text/csv", csvFile(402, 4200)),
-		a("meeting-notes.md", "text/markdown", textFile("Weekly sync notes", 403, 24, true)),
 		a("release-checklist.md", "text/markdown", textFile("Release checklist", 404, 10, true)),
-		a("roadmap-draft.txt", "text/plain", textFile("Roadmap draft", 405, 40, false)),
-		a("accounts.json", "application/json", jsonFile(406, 2600)),
 	}
+}
+
+// personal returns files only one person has: their own photos, notes and
+// paperwork. seed makes each person's set different from everyone else's.
+func personal(seed uint64) []*asset {
+	rng := rand.New(rand.NewPCG(seed, 21))
+	a := func(name, mime string, write func(io.Writer) error) *asset {
+		return &asset{name: name, mimeType: mime, write: write}
+	}
+	n := func(base uint64) uint64 { return seed*1000 + base }
+	all := []*asset{
+		a(fmt.Sprintf("IMG_%04d.png", 1000+rng.IntN(8000)), "image/png", picture(n(1), 840, 600)),
+		a(fmt.Sprintf("screenshot-11-%02d.png", 1+rng.IntN(28)), "image/png", picture(n(2), 860, 540)),
+		a("whiteboard-photo.png", "image/png", picture(n(3), 720, 540)),
+		a(fmt.Sprintf("expense-report-%s.pdf", []string{"sep", "oct", "nov"}[rng.IntN(3)]), "application/pdf", pdf("Expense report", n(4), 220_000+rng.IntN(500_000))),
+		a("offer-letter-signed.pdf", "application/pdf", pdf("Offer letter", n(5), 300_000+rng.IntN(700_000))),
+		a(fmt.Sprintf("invoice-2026-%04d.pdf", 100+rng.IntN(900)), "application/pdf", pdf("Invoice", n(6), 90_000+rng.IntN(200_000))),
+		a(fmt.Sprintf("voice-memo-%02d.wav", 1+rng.IntN(40)), "audio/wav", tone(n(7), 14+rng.IntN(30))),
+		a("customer-call-notes.md", "text/markdown", textFile("Customer call notes", n(8), 6+rng.IntN(20), true)),
+		a("budget-draft.csv", "text/csv", csvFile(n(9), 400+rng.IntN(3000))),
+		a("todo.txt", "text/plain", textFile("To do", n(10), 3+rng.IntN(8), false)),
+		a("project-backup.zip", "application/zip", archive(n(11), 2+rng.IntN(4))),
+		a("contacts-export.json", "application/json", jsonFile(n(12), 300+rng.IntN(1500))),
+	}
+	// Each person has a different handful of these.
+	rng.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
+	return all[:5+rng.IntN(4)]
 }

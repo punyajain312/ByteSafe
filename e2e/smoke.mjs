@@ -47,7 +47,7 @@ async function signup(page, u) {
   await page.getByLabel("Email").fill(u.email);
   await page.getByLabel("Password").fill(u.password);
   await page.getByRole("button", { name: "Create account" }).click();
-  await page.waitForURL("**/files");
+  await page.waitForURL("**/home");
 }
 
 async function login(page, email, password) {
@@ -55,8 +55,13 @@ async function login(page, email, password) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/files");
+  // Normally the home page; after being sent to sign in from another page,
+  // the app returns there instead.
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
 }
+
+// The table assertions below use the list layout; grid is the default.
+const FILES = BASE + "/files?view=list";
 
 try {
   // --- landing
@@ -72,7 +77,7 @@ try {
   // --- bob exists first, so alice can share with him
   const b = await newPage();
   await signup(b.page, bob);
-  check("signup lands on My files", b.page.url().endsWith("/files"));
+  check("signup lands on the home page", b.page.url().endsWith("/home"));
 
   // --- alice
   const a = await newPage();
@@ -88,6 +93,8 @@ try {
   check("wrong sign-in shows an error", (await a.page.getByRole("alert").innerText()).includes("Incorrect email or password"));
 
   await signup(a.page, alice);
+  await a.page.getByText("Your vault is empty").waitFor();
+  await a.page.goto(FILES);
   await a.page.getByText("No files yet").waitFor();
   await a.page.screenshot({ path: "shots/03-files-empty.png" });
 
@@ -120,7 +127,7 @@ try {
 
   // sort by name
   await a.page.getByRole("button", { name: "Name" }).click();
-  await a.page.waitForFunction(() => document.querySelector("tbody tr p")?.textContent === "notes.md");
+  await a.page.waitForFunction(() => document.querySelector("tbody tr button[title]")?.textContent === "notes.md");
   check("sort by name puts notes.md first", true);
 
   // rename
@@ -160,6 +167,7 @@ try {
   // reload: session must survive through the refresh cookie
   await a.page.reload();
   await a.page.getByRole("heading", { name: "My files" }).waitFor();
+  await a.page.locator("tbody tr").first().waitFor();
   check("reload keeps the user signed in (refresh cookie)", (await a.page.locator("tbody tr").count()) === 3);
 
   // guest opens the public link
@@ -175,11 +183,19 @@ try {
   check("recipient sees the file under Shared with me", (await b.page.getByText("Alice Liddell").count()) > 0);
   await b.page.screenshot({ path: "shots/07-shared-with-me.png" });
   await b.page.goto(BASE + "/admin");
-  await b.page.waitForURL("**/files");
+  await b.page.waitForURL("**/home");
   check("non-admin is kept out of /admin", true);
   await b.page.goto(BASE + "/explore");
   await b.page.getByText("report.txt").first().waitFor();
   check("public files page lists the public file", true);
+
+  // grid layout and the preview dialog
+  await a.page.getByRole("button", { name: "Grid view" }).click();
+  await a.page.getByRole("button", { name: "Open report.txt" }).click();
+  await a.page.getByRole("dialog").locator("pre").waitFor();
+  check("grid view opens a text preview", (await a.page.getByRole("dialog").locator("pre").innerText()).startsWith("quarterly numbers"));
+  await a.page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await a.page.getByRole("button", { name: "List view" }).click();
 
   // bulk: select all, make private
   await a.page.getByLabel("Select all files on this page").click();
@@ -202,7 +218,7 @@ try {
   check("change password", true);
 
   // delete one
-  await a.page.goto(BASE + "/files");
+  await a.page.goto(FILES);
   await a.page.getByRole("button", { name: "Actions for report-copy.txt" }).click();
   await a.page.getByRole("menuitem", { name: "Delete" }).click();
   await a.page.getByRole("button", { name: "Delete file" }).click();
@@ -237,7 +253,7 @@ try {
     await ad.page.getByText("Bob Stone is now an admin").waitFor();
     check("admin promotes a user", true);
     await ad.page.goto(BASE + "/admin/files");
-    await ad.page.getByText("meeting-notes.md").waitFor();
+    await ad.page.getByText("meeting-notes.md").first().waitFor();
     await ad.page.screenshot({ path: "shots/12-admin-files.png" });
     await ad.page.getByRole("button", { name: "Actions for meeting-notes.md" }).first().click();
     await ad.page.getByRole("menuitem", { name: "Delete file" }).click();
@@ -258,6 +274,7 @@ try {
   // mobile
   const m = await newPage({ viewport: { width: 390, height: 780 }, isMobile: true });
   await login(m.page, alice.email, "new-password-456");
+  await m.page.goto(BASE + "/files");
   await m.page.getByRole("heading", { name: "My files" }).waitFor();
   await m.page.screenshot({ path: "shots/14-mobile-files.png" });
   const overflow = await m.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

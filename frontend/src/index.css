@@ -45,6 +45,16 @@
   --color-exposed: var(--exposed);
   --color-exposed-soft: var(--exposed-soft);
   --color-primary-soft: var(--primary-soft);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  /* One hue per kind of file, used for icons, chart segments and tints. */
+  --color-kind-image: var(--kind-image);
+  --color-kind-video: var(--kind-video);
+  --color-kind-audio: var(--kind-audio);
+  --color-kind-document: var(--kind-document);
+  --color-kind-archive: var(--kind-archive);
+  --color-kind-other: var(--kind-other);
+  --shadow-lift: 0 1px 2px oklch(0.2 0.02 168 / 6%), 0 8px 24px -12px oklch(0.2 0.02 168 / 18%);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -79,6 +89,15 @@
   --saved: oklch(0.72 0.11 164);
   --exposed: oklch(0.56 0.12 70);
   --exposed-soft: oklch(0.955 0.04 85);
+  /* The darkest surface: the landing hero and the sign-in brand panel. */
+  --ink: oklch(0.2 0.035 168);
+  --ink-foreground: oklch(0.97 0.012 165);
+  --kind-image: oklch(0.56 0.14 300);
+  --kind-video: oklch(0.56 0.15 20);
+  --kind-audio: oklch(0.6 0.13 200);
+  --kind-document: oklch(0.52 0.11 250);
+  --kind-archive: oklch(0.55 0.09 110);
+  --kind-other: oklch(0.55 0.015 168);
   --chart-1: oklch(0.46 0.095 164);
   --chart-2: oklch(0.72 0.11 164);
   --chart-3: oklch(0.56 0.12 70);
@@ -118,6 +137,14 @@
   --saved: oklch(0.5 0.09 164);
   --exposed: oklch(0.8 0.13 80);
   --exposed-soft: oklch(0.3 0.05 80);
+  --ink: oklch(0.13 0.02 168);
+  --ink-foreground: oklch(0.95 0.008 165);
+  --kind-image: oklch(0.76 0.12 300);
+  --kind-video: oklch(0.76 0.12 20);
+  --kind-audio: oklch(0.78 0.1 200);
+  --kind-document: oklch(0.76 0.09 250);
+  --kind-archive: oklch(0.78 0.09 110);
+  --kind-other: oklch(0.72 0.015 168);
   --chart-1: oklch(0.74 0.12 164);
   --chart-2: oklch(0.5 0.09 164);
   --chart-3: oklch(0.8 0.13 80);
@@ -144,13 +171,31 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
-  /* Numbers that change or sit in columns keep a fixed width per digit. */
+  /* Marks numeric text. It deliberately sets no font feature: this
+     typeface's tabular figures also widen full stops and commas, which
+     reads as "4 . 0 MB". Proportional figures look right at these sizes. */
   .tabular {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: normal;
   }
 }
 
 @layer utilities {
+  /* A faint version of the same hatch, used as the brand texture on dark
+     surfaces. It fades out towards the bottom-left. */
+  .hatch-texture {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      oklch(1 0 0 / 5.5%) 0 2px,
+      transparent 2px 14px
+    );
+    mask-image: radial-gradient(120% 100% at 100% 0%, black 15%, transparent 78%);
+  }
+  /* A tint of whatever --tone is set to: file-type icons, avatars. */
+  .tone-soft {
+    background-color: color-mix(in oklch, var(--tone) 14%, transparent);
+    color: var(--tone);
+  }
+
   /* The hatch marks space that was never used: bytes deduplication saved. */
   .hatch-saved {
     background-image: repeating-linear-gradient(
@@ -158,5 +203,30 @@
       var(--saved) 0 3px,
       color-mix(in oklch, var(--saved), transparent 62%) 3px 6px
     );
+  }
+}
+
+/* The landing-page animation: three files arrive, two of them identical,
+   and the duplicate slides onto the copy that is already stored. */
+@keyframes vault-drop {
+  0%, 8% { opacity: 0; transform: translateY(-14px); }
+  18%, 100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes vault-merge {
+  0%, 44% { transform: translateX(0); opacity: 1; }
+  62%, 100% { transform: translateX(var(--merge-x)); opacity: 0; }
+}
+@keyframes vault-pulse {
+  0%, 58% { box-shadow: 0 0 0 0 transparent; }
+  68% { box-shadow: 0 0 0 6px color-mix(in oklch, var(--saved) 45%, transparent); }
+  86%, 100% { box-shadow: 0 0 0 0 transparent; }
+}
+@keyframes vault-count {
+  0%, 60% { opacity: 0; transform: translateY(4px); }
+  72%, 100% { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vault-anim * {
+    animation: none !important;
   }
 }

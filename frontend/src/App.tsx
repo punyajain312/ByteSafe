@@ -6,6 +6,7 @@ import { FilesPage } from "@/features/files/FilesPage";
 import { AppShell } from "@/layouts/AppShell";
 import { LoginPage, SignupPage } from "@/pages/AuthPages";
 import { ExplorePage } from "@/pages/ExplorePage";
+import { HomePage } from "@/pages/HomePage";
 import { LandingPage } from "@/pages/LandingPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -33,6 +34,7 @@ export default function App() {
         <Route element={<AppShell />}>
           {/* The key gives each list its own state: filters and selection
               don't carry over when switching between them. */}
+          <Route path="/home" element={<HomePage />} />
           <Route path="/files" element={<FilesPage key="owned" scope="owned" />} />
           <Route path="/shared" element={<FilesPage key="shared" scope="shared" />} />
           <Route path="/explore" element={<ExplorePage />} />

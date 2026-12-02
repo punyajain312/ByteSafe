@@ -3,7 +3,6 @@ import { useCallback, useRef, useState } from "react";
 import { ApiError, errorMessage, uploadFile } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 
-export const MAX_UPLOAD_BYTES = Number(import.meta.env.VITE_MAX_UPLOAD_MB ?? 25) * 1024 * 1024;
 const CONCURRENT_UPLOADS = 3;
 
 export interface UploadTask {
@@ -21,7 +20,7 @@ export interface UploadTask {
  * Runs uploads a few at a time and tracks each one's progress. Each file is
  * its own request, so one failure never takes the others down with it.
  */
-export function useUploads(onFinished: () => void) {
+export function useUploads(onFinished: () => void, maxBytes: number) {
   const [tasks, setTasks] = useState<UploadTask[]>([]);
   const nextId = useRef(1);
   const queue = useRef<{ id: number; file: File }[]>([]);
@@ -63,14 +62,14 @@ export function useUploads(onFinished: () => void) {
       const created: UploadTask[] = files.map((file) => {
         const id = nextId.current++;
         // Catch oversized files here, before spending time sending them.
-        if (file.size > MAX_UPLOAD_BYTES) {
+        if (file.size > maxBytes) {
           return {
             id,
             name: file.name,
             size: file.size,
             status: "failed",
             progress: 0,
-            error: `Larger than the ${formatBytes(MAX_UPLOAD_BYTES)} upload limit`,
+            error: `Larger than the ${formatBytes(maxBytes)} upload limit`,
           };
         }
         queue.current.push({ id, file });
@@ -79,7 +78,7 @@ export function useUploads(onFinished: () => void) {
       setTasks((all) => [...all, ...created]);
       pump();
     },
-    [pump],
+    [pump, maxBytes],
   );
 
   const cancel = useCallback(
