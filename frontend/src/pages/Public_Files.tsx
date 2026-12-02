@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
 import { listPublicFiles } from "../api/public";
 import toast from "react-hot-toast";
 import PublicFileList, { type PublicFile } from "../components/PublicFileList";
@@ -30,15 +29,11 @@ export default function PublicFilesPage() {
     load();
   }, []);
 
-  const handleDownloadClick = async (shareId: string) => {
-    try {
-      await axios.get(`${API_URL}/public/file?id=${shareId}`);
-      await load(); // refresh after download
-      window.open(`${API_URL}/public/file?id=${shareId}`, "_blank");
-    } catch (err) {
-      console.error("error opening public file", err);
-      toast.error("Failed to access public file");
-    }
+  const handleDownloadClick = (shareId: string) => {
+    // Public files need no login, so the browser can fetch the file directly.
+    // The server counts the download as part of this one request.
+    window.open(`${API_URL}/public/download?id=${shareId}`, "_blank");
+    setTimeout(load, 1500); // refresh the download counter
   };
 
   if (loading) {

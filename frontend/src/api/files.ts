@@ -37,8 +37,6 @@ export async function searchFiles(filters: any, token: string) {
     uploader: filters.uploader || null,
   };
 
-  console.log("Search payload:", payload); // 👈 debug once
-
   return axios.post(`${API_URL}/search`, payload, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -50,10 +48,21 @@ export const deleteFile = (id: string, token: string) =>
     headers: { Authorization: `Bearer ${token}` },
   });
 
-export const generatePublicLink = (id: string, token: string) =>
-  axios.post(`${API_URL}/share`, { id }, {
+// Downloads a file the user owns and hands it to the browser as a save.
+// The request needs the Authorization header, so a plain <a href> cannot do it.
+export async function downloadFile(id: string, filename: string, token: string) {
+  const res = await axios.get(`${API_URL}/files/download`, {
+    params: { id },
     headers: { Authorization: `Bearer ${token}` },
+    responseType: "blob",
   });
+  const url = URL.createObjectURL(res.data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 export async function bulkFileAction(
   token: string,
@@ -62,7 +71,6 @@ export async function bulkFileAction(
 ) {
   const res = await fetch(`${API_URL}/files/bulk`, {
     method: "POST",
-    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,

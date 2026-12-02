@@ -6,7 +6,7 @@ import PublicFilesPage from "./Public_Files";
 import SearchPage from "./SearchPage"; 
 import { bulkFileAction } from "../api/files";
 import { useState, useEffect } from "react";
-import { listFiles, deleteFile } from "../api/files";
+import { listFiles, deleteFile, downloadFile } from "../api/files";
 import { shareFilePublic, unshareFile } from "../api/public";
 import { listPublicFiles } from "../api/public"; 
 import { shareWithUser, getFileShares } from "../api/public";
@@ -60,6 +60,15 @@ export default function Dashboard() {
       toast.success("File deleted");
     } catch {
       toast.error("Delete failed");
+    }
+  };
+
+  const handleDownload = async (id: string, filename: string) => {
+    if (!token) return;
+    try {
+      await downloadFile(id, filename, token);
+    } catch {
+      toast.error("Download failed");
     }
   };
 
@@ -236,7 +245,7 @@ export default function Dashboard() {
         <main className="dashboard-content">
           <div className="content-card">
             <Routes>
-              <Route path="/" element={<FileList files={files} limit={10} onDelete={handleDelete} onSetPrivate={handleSetPrivate} onSetPublic={handleSetPublic} onShareWithUser={handleShareWithUser} onViewSharedUsers={handleViewSharedUsers} onBulkAction={handleBulkAction}/>} />
+              <Route path="/" element={<FileList files={files} limit={10} onDelete={handleDelete} onDownload={handleDownload} onSetPrivate={handleSetPrivate} onSetPublic={handleSetPublic} onShareWithUser={handleShareWithUser} onViewSharedUsers={handleViewSharedUsers} onBulkAction={handleBulkAction}/>} />
               <Route path="upload" element={<FileUploadForm onUploadSuccess={onUploadSuccess} disabled={totalBytes >= TOTAL_QUOTA_BYTES} />} />
               <Route path="search" element={<SearchPage />} />
               <Route
@@ -245,6 +254,7 @@ export default function Dashboard() {
                   <FileList
                     files={files}
                     onDelete={handleDelete}
+                    onDownload={handleDownload}
                     onSetPrivate={handleSetPrivate}
                     onSetPublic={handleSetPublic}
                     onShareWithUser={handleShareWithUser}

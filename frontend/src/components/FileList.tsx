@@ -15,6 +15,7 @@ type Props = {
   files: FileItem[];
   limit?: number;
   onDelete: (id: string) => Promise<void>;
+  onDownload?: (id: string, filename: string) => Promise<void>;
   onSetPrivate: (id: string) => Promise<void>;
   onSetPublic: (id: string) => Promise<void>;
   onShareWithUser: (id: string, email: string) => Promise<void>;
@@ -29,6 +30,7 @@ export default function FileList({
   files,
   limit,
   onDelete,
+  onDownload,
   onSetPrivate,
   onSetPublic,
   onShareWithUser,
@@ -153,6 +155,17 @@ export default function FileList({
                         <div className="menu-hint">
                           Applying to {selectedIds.length} selected files
                         </div>
+                      )}
+
+                      {onDownload && (
+                        <button
+                          onClick={async () => {
+                            await onDownload(file.id, file.filename);
+                            setOpenMenu(null);
+                          }}
+                        >
+                          Download
+                        </button>
                       )}
 
                       <button
