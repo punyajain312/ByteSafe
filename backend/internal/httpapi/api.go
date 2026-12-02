@@ -89,7 +89,10 @@ func (a *API) routes() http.Handler {
 	mux.Handle("GET /api/v1/meta", public(a.handleMeta))
 	// TEMPORARY: shows which forwarding headers reach the server.
 	mux.HandleFunc("GET /api/v1/debug-forwarding", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"xff": r.Header.Values("X-Forwarded-For"), "detected": a.clientIP(r), "n": a.cfg.TrustedProxies})
+		w.Header().Set("Cache-Control", "no-store, private")
+		writeJSON(w, http.StatusOK, map[string]any{"xff": r.Header.Values("X-Forwarded-For"), "vff": r.Header.Values("X-Vercel-Forwarded-For"),
+			"vpf": r.Header.Values("X-Vercel-Proxied-For"), "fwd": r.Header.Values("Forwarded"), "cf": r.Header.Values("Cf-Connecting-Ip"),
+			"real": r.Header.Values("X-Real-Ip"), "vid": len(r.Header.Values("X-Vercel-Id"))})
 	})
 
 	const v1 = "/api/v1"
