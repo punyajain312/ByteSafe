@@ -1,0 +1,17 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Uploaded file blobs (runtime data, never source)
+backend/uploads/
+
+# Build output
+backend/bin/
+frontend/dist/
+node_modules/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
