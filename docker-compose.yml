@@ -1,0 +1,39 @@
+# Local development: `docker compose up --build` starts Postgres and the API.
+# The API applies its own database migrations on startup.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: bytesafe
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bytesafe"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_DSN: postgres://postgres:postgres@db:5432/bytesafe?sslmode=disable
+      # Local-only value. Production sets its own secret in the host's dashboard.
+      JWT_SECRET: local-development-secret-change-me-0123456789
+      ALLOWED_ORIGINS: http://localhost:5173
+      PUBLIC_BASE_URL: http://localhost:8080
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: local-admin-password
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/data/uploads
+
+volumes:
+  pgdata:
+  uploads:

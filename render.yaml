@@ -1,0 +1,22 @@
+# Render blueprint for the API. Secrets are set in the Render dashboard, not here.
+services:
+  - type: web
+    name: bytesafe-api
+    runtime: go
+    rootDir: backend
+    buildCommand: go build -o app ./cmd/server
+    startCommand: ./app
+    healthCheckPath: /healthz
+    envVars:
+      - key: DB_DSN
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: https://bytesafe.vercel.app
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
