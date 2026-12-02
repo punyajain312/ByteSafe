@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { useStorageStats } from "@/features/files/queries";
 import { api, errorMessage } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
+import { useIsDemo } from "@/lib/meta";
 import type { Session, User } from "@/lib/types";
 
 function ProfileCard() {
@@ -158,13 +159,28 @@ function StorageCard() {
 }
 
 export function SettingsPage() {
+  const readOnly = useIsDemo(useUser().email);
   return (
     <>
       <PageHeader title="Settings" />
       <div className="grid gap-4">
         <StorageCard />
-        <ProfileCard />
-        <PasswordCard />
+        {readOnly ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Profile and password</CardTitle>
+              <CardDescription>
+                These can't be changed on the demo account, because everyone who tries the demo shares it. Create your
+                own account to set a name and password.
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        ) : (
+          <>
+            <ProfileCard />
+            <PasswordCard />
+          </>
+        )}
       </div>
     </>
   );

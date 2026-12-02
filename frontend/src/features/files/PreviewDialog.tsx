@@ -116,11 +116,12 @@ interface Props {
   file: FileItem | null;
   owned: boolean;
   handlers: FileHandlers;
+  readOnly?: boolean;
   onClose: () => void;
 }
 
 /** A closer look at one file: its contents where they can be shown, and its details. */
-export function PreviewDialog({ file, owned, handlers, onClose }: Props) {
+export function PreviewDialog({ file, owned, handlers, readOnly, onClose }: Props) {
   return (
     <Dialog open={file !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-2xl">
@@ -170,7 +171,7 @@ export function PreviewDialog({ file, owned, handlers, onClose }: Props) {
                   <DownloadIcon />
                   Download
                 </Button>
-                {owned && (
+                {owned && !readOnly && (
                   <Button
                     variant="outline"
                     onClick={() => {

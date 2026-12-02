@@ -41,6 +41,10 @@ export interface UploadResult {
   filename: string;
   size: number;
   deduplicated: boolean;
+  visibility: Visibility;
+  /** Set when the file was uploaded as public. */
+  share_id: string | null;
+  url: string | null;
 }
 
 export interface Recipient {
@@ -103,6 +107,8 @@ export interface AdminStats {
 /** Server settings the frontend needs, from GET /meta. */
 export interface Meta {
   max_upload_bytes: number;
+  /** The most one account may hold in total. */
+  max_account_bytes: number;
   /** Present when the server has sample data and a shared account to try. */
   demo: { email: string; password: string } | null;
 }

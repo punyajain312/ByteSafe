@@ -206,6 +206,7 @@ export function publicThumbnailUrl(shareId: string) {
  */
 export async function uploadFile(
   file: File,
+  visibility: "private" | "public",
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
 ): Promise<UploadResult> {
@@ -219,7 +220,7 @@ export async function uploadFile(
 
   return new Promise<UploadResult>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${UPLOAD_BASE}/files`);
+    xhr.open("POST", `${UPLOAD_BASE}/files?visibility=${visibility}`);
     xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded / e.total);

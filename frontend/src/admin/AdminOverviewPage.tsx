@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { DownloadIcon, FilesIcon, GlobeIcon, UsersIcon } from "lucide-react";
+import { FilesIcon, GlobeIcon, UploadIcon, UsersIcon } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from "recharts";
 
 import { FileGlyph } from "@/components/FileGlyph";
 import { PageHeader } from "@/components/PageHeader";
-import { StatTile, Trend } from "@/components/StatTile";
+import { StatStrip, Trend } from "@/components/StatTile";
 import { StorageLedger } from "@/components/StorageLedger";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -94,33 +94,30 @@ export function AdminOverviewPage() {
     <>
       <PageHeader title="Overview" description="Everything stored on this ByteSafe server, across all accounts." />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Accounts" value={s.user_count.toLocaleString()} icon={UsersIcon} note={`${s.top_users.length ? "Largest: " + s.top_users[0].name : "No uploads yet"}`} />
-        <StatTile
-          label="Files"
-          value={s.file_count.toLocaleString()}
-          icon={FilesIcon}
-          note={`${s.blob_count.toLocaleString()} distinct contents`}
-        />
-        <StatTile
-          label="Uploads this week"
-          value={thisWeek.toLocaleString()}
-          icon={FilesIcon}
-          note={<Trend current={thisWeek} previous={lastWeek} period="vs the week before" />}
-        />
-        <StatTile
-          label="Public links"
-          value={s.public_count.toLocaleString()}
-          icon={GlobeIcon}
-          tone="exposed"
-          note={
-            <span className="inline-flex items-center gap-1">
-              <DownloadIcon className="size-3" aria-hidden="true" />
-              {s.total_downloads.toLocaleString()} downloads
-            </span>
-          }
-        />
-      </div>
+      <StatStrip
+        stats={[
+          {
+            label: "Accounts",
+            value: s.user_count.toLocaleString(),
+            icon: UsersIcon,
+            note: s.top_users.length ? `Largest: ${s.top_users[0].name}` : "No uploads yet",
+          },
+          { label: "Files", value: s.file_count.toLocaleString(), icon: FilesIcon, note: `${s.blob_count.toLocaleString()} distinct contents` },
+          {
+            label: "Uploads this week",
+            value: thisWeek.toLocaleString(),
+            icon: UploadIcon,
+            note: <Trend current={thisWeek} previous={lastWeek} period="vs the week before" />,
+          },
+          {
+            label: "Public links",
+            value: s.public_count.toLocaleString(),
+            icon: GlobeIcon,
+            tone: "exposed",
+            note: `${s.total_downloads.toLocaleString()} downloads`,
+          },
+        ]}
+      />
 
       <section className="mt-3 overflow-hidden rounded-xl bg-ink text-ink-foreground" aria-labelledby="admin-storage">
         <div className="relative p-6">

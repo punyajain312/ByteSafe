@@ -28,10 +28,12 @@ interface Props {
   /** false for copies other people shared with the caller */
   owned: boolean;
   handlers: FileHandlers;
+  /** hides everything that would change the file (the demo account) */
+  readOnly?: boolean;
   className?: string;
 }
 
-export function FileActions({ file, owned, handlers, className }: Props) {
+export function FileActions({ file, owned, handlers, readOnly, className }: Props) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -48,7 +50,7 @@ export function FileActions({ file, owned, handlers, className }: Props) {
           <DownloadIcon />
           Download
         </DropdownMenuItem>
-        {owned && (
+        {owned && !readOnly && (
           <DropdownMenuItem onClick={() => handlers.share(file)}>
             <Share2Icon />
             Share
@@ -60,15 +62,19 @@ export function FileActions({ file, owned, handlers, className }: Props) {
             Copy public link
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onClick={() => handlers.rename(file)}>
-          <PencilIcon />
-          Rename
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={() => handlers.remove(file)}>
-          <Trash2Icon />
-          {owned ? "Delete" : "Remove from my files"}
-        </DropdownMenuItem>
+        {!readOnly && (
+          <>
+            <DropdownMenuItem onClick={() => handlers.rename(file)}>
+              <PencilIcon />
+              Rename
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={() => handlers.remove(file)}>
+              <Trash2Icon />
+              {owned ? "Delete" : "Remove from my files"}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

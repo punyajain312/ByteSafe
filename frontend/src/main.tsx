@@ -34,7 +34,9 @@ createRoot(document.getElementById("root")!).render(
             <TooltipProvider>
               <App />
             </TooltipProvider>
-            <Toaster position="bottom-center" />
+            {/* Top right, out of the way of the upload panel. richColors gives
+                success a green toast and errors a red one. */}
+            <Toaster position="top-right" richColors closeButton offset={{ top: 60 }} />
           </AuthProvider>
         </BrowserRouter>
       </QueryClientProvider>

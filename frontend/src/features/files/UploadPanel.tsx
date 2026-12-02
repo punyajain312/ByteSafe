@@ -1,6 +1,7 @@
-import { CheckIcon, CopyCheckIcon, XIcon } from "lucide-react";
+import { CheckIcon, CopyCheckIcon, LinkIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { copyText } from "@/lib/clipboard";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,8 @@ function statusText(task: UploadTask): string {
     case "uploading":
       return `${Math.round(task.progress * 100)}%`;
     case "done":
-      return task.deduplicated ? "Already stored. No extra space used." : "Uploaded";
+      if (task.deduplicated) return "Already stored. No extra space used.";
+      return task.visibility === "public" ? "Uploaded as public" : "Uploaded";
     case "cancelled":
       return "Cancelled";
     case "failed":
@@ -66,6 +68,11 @@ export function UploadPanel({ tasks, active, onCancel, onClear }: Props) {
                     {formatBytes(task.size)} · {statusText(task)}
                   </p>
                 </div>
+                {task.status === "done" && task.url && (
+                  <Button variant="ghost" size="icon-xs" aria-label={`Copy public link for ${task.name}`} onClick={() => copyText(task.url!, "Link copied")}>
+                    <LinkIcon />
+                  </Button>
+                )}
                 {task.status === "done" &&
                   (task.deduplicated ? (
                     <CopyCheckIcon className="size-4 text-primary" aria-hidden="true" />

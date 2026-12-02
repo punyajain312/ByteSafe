@@ -13,6 +13,9 @@ export interface UploadTask {
   progress: number; // 0..1
   /** true when the server already had these exact bytes */
   deduplicated?: boolean;
+  visibility: "private" | "public";
+  /** the public link, when the file was uploaded as public */
+  url?: string;
   error?: string;
 }
 
@@ -23,7 +26,7 @@ export interface UploadTask {
 export function useUploads(onFinished: () => void, maxBytes: number) {
   const [tasks, setTasks] = useState<UploadTask[]>([]);
   const nextId = useRef(1);
-  const queue = useRef<{ id: number; file: File }[]>([]);
+  const queue = useRef<{ id: number; file: File; visibility: "private" | "public" }[]>([]);
   const running = useRef(0);
   const controllers = useRef(new Map<number, AbortController>());
 
@@ -33,14 +36,14 @@ export function useUploads(onFinished: () => void, maxBytes: number) {
 
   const pump = useCallback(() => {
     while (running.current < CONCURRENT_UPLOADS && queue.current.length > 0) {
-      const { id, file } = queue.current.shift()!;
+      const { id, file, visibility } = queue.current.shift()!;
       const controller = new AbortController();
       controllers.current.set(id, controller);
       running.current++;
       patch(id, { status: "uploading" });
 
-      uploadFile(file, (progress) => patch(id, { progress }), controller.signal)
-        .then((result) => patch(id, { status: "done", progress: 1, deduplicated: result.deduplicated }))
+      uploadFile(file, visibility, (progress) => patch(id, { progress }), controller.signal)
+        .then((result) => patch(id, { status: "done", progress: 1, deduplicated: result.deduplicated, url: result.url ?? undefined }))
         .catch((err: unknown) => {
           if (err instanceof DOMException && err.name === "AbortError") {
             patch(id, { status: "cancelled" });
@@ -58,7 +61,7 @@ export function useUploads(onFinished: () => void, maxBytes: number) {
   }, [onFinished, patch]);
 
   const add = useCallback(
-    (files: File[]) => {
+    (files: File[], visibility: "private" | "public" = "private") => {
       const created: UploadTask[] = files.map((file) => {
         const id = nextId.current++;
         // Catch oversized files here, before spending time sending them.
@@ -69,11 +72,12 @@ export function useUploads(onFinished: () => void, maxBytes: number) {
             size: file.size,
             status: "failed",
             progress: 0,
+            visibility,
             error: `Larger than the ${formatBytes(maxBytes)} upload limit`,
           };
         }
-        queue.current.push({ id, file });
-        return { id, name: file.name, size: file.size, status: "queued", progress: 0 };
+        queue.current.push({ id, file, visibility });
+        return { id, name: file.name, size: file.size, status: "queued", progress: 0, visibility };
       });
       setTasks((all) => [...all, ...created]);
       pump();

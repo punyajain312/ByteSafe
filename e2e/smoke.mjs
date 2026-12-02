@@ -62,8 +62,8 @@ async function login(page, email, password) {
   await page.waitForURL((url) => !url.pathname.startsWith("/login"));
 }
 
-// The table assertions below use the list layout; grid is the default.
-const FILES = BASE + "/files?view=list";
+// Rows are the default layout, which is what the table assertions below use.
+const FILES = BASE + "/files";
 
 try {
   // --- landing
@@ -100,8 +100,10 @@ try {
   await a.page.getByText("No files yet").waitFor();
   await a.page.screenshot({ path: "shots/03-files-empty.png" });
 
-  // upload three files, two with identical contents
-  await a.page.locator('input[type=file]').setInputFiles(["fixtures/report.txt", "fixtures/report-copy.txt", "fixtures/notes.md"]);
+  // upload three files, two with identical contents, through the upload dialog
+  await a.page.getByRole("button", { name: "Upload files" }).first().click();
+  await a.page.getByRole("dialog").locator('input[type=file]').setInputFiles(["fixtures/report.txt", "fixtures/report-copy.txt", "fixtures/notes.md"]);
+  await a.page.getByRole("button", { name: "Upload 3 files", exact: true }).click();
   await a.page.getByText("3 of 3 uploaded").waitFor({ timeout: 15000 });
   const dedupNote = await a.page.getByText("Already stored. No extra space used.").count();
   // At least one: report-copy.txt has the same bytes as report.txt. (More if
@@ -190,6 +192,30 @@ try {
   await b.page.goto(BASE + "/explore");
   await b.page.getByText("report.txt").first().waitFor();
   check("public files page lists the public file", true);
+
+  // upload one more file as public, straight from the dialog
+  fs.writeFileSync("fixtures/flyer.txt", `flyer ${stamp}\n`);
+  await a.page.getByRole("button", { name: "Upload files" }).first().click();
+  await a.page.getByRole("dialog").locator('input[type=file]').setInputFiles(["fixtures/flyer.txt"]);
+  await a.page.getByRole("dialog").getByText("Public", { exact: true }).click();
+  await a.page.getByRole("button", { name: "Upload 1 file as public" }).click();
+  await a.page.getByText("Uploaded as public").waitFor({ timeout: 15000 });
+  await a.page.getByRole("button", { name: "Dismiss" }).click();
+  await a.page.getByRole("button", { name: "Actions for flyer.txt" }).click();
+  await a.page.getByRole("menuitem", { name: "Delete" }).click();
+  await a.page.getByRole("button", { name: "Delete file" }).click();
+  await a.page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 3);
+  check("upload as public from the dialog, then delete it", true);
+
+  // search from the top bar, from another page
+  await a.page.goto(BASE + "/settings");
+  await a.page.getByLabel("Search my files").fill("report-copy");
+  await a.page.keyboard.press("Enter");
+  await a.page.waitForURL("**/files?q=report-copy");
+  await a.page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 1);
+  check("top-bar search opens My files filtered", true);
+  await a.page.getByRole("button", { name: "Clear filters" }).click();
+  await a.page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 3);
 
   // grid layout and the preview dialog
   await a.page.getByRole("button", { name: "Grid view" }).click();

@@ -6,10 +6,12 @@ import {
   GaugeIcon,
   HouseIcon,
   LogOutIcon,
+  SearchIcon,
   SettingsIcon,
   ShieldIcon,
   UsersIcon,
 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -17,6 +19,7 @@ import { useAuth, useUser } from "@/auth/context";
 import { LogoMark } from "@/components/Logo";
 import { StorageLedger } from "@/components/StorageLedger";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/UserAvatar";
 import {
   DropdownMenu,
@@ -45,6 +48,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { useStorageStats } from "@/features/files/queries";
+import { useIsDemo } from "@/lib/meta";
 
 interface NavItem {
   to: string;
@@ -118,8 +122,81 @@ function UserMenu() {
   );
 }
 
+/**
+ * Search from any page. It opens "My files" filtered to what was typed, and
+ * "/" or Cmd/Ctrl+K jumps to it from the keyboard.
+ */
+function HeaderSearch() {
+  const navigate = useNavigate();
+  const input = useRef<HTMLInputElement>(null);
+  const [term, setTerm] = useState("");
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]");
+      if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) {
+        e.preventDefault();
+        input.current?.focus();
+        input.current?.select();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const q = term.trim();
+    navigate(q ? `/files?q=${encodeURIComponent(q)}` : "/files");
+    setTerm("");
+    input.current?.blur();
+  }
+
+  return (
+    <form onSubmit={submit} role="search" className="relative ml-1 w-full max-w-sm">
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      <Input
+        ref={input}
+        type="search"
+        aria-label="Search my files"
+        placeholder="Search my files"
+        value={term}
+        onChange={(e) => setTerm(e.target.value)}
+        className="h-8 bg-muted/60 pr-12 pl-8"
+      />
+      <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border bg-background px-1.5 font-mono text-[0.65rem] text-muted-foreground sm:block">
+        /
+      </kbd>
+    </form>
+  );
+}
+
+/** Shown to visitors using the shared sample account. */
+function DemoNotice() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b bg-primary-soft px-4 py-2 text-sm">
+      <p>
+        <span className="font-medium">You're looking around the demo account.</span> It's read-only.
+      </p>
+      <button
+        type="button"
+        className="font-medium text-primary underline-offset-4 hover:underline"
+        onClick={async () => {
+          await logout().catch(() => undefined);
+          navigate("/signup");
+        }}
+      >
+        Create your own account
+      </button>
+    </div>
+  );
+}
+
 export function AppShell() {
   const user = useUser();
+  const isDemo = useIsDemo(user.email);
   const stats = useStorageStats();
 
   const vault: NavItem[] = [
@@ -174,10 +251,12 @@ export function AppShell() {
       <SidebarInset>
         <header className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur">
           <SidebarTrigger />
+          <HeaderSearch />
           <div className="ml-auto">
             <ThemeToggle />
           </div>
         </header>
+        {isDemo && <DemoNotice />}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6">
           <Outlet />
         </main>

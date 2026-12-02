@@ -15,10 +15,11 @@ interface Props {
   selected: boolean;
   onSelect: (on: boolean) => void;
   handlers: FileHandlers;
+  readOnly?: boolean;
 }
 
 /** One file in the grid view: preview on top, name and details below. */
-export function FileCard({ file, owned, selected, onSelect, handlers }: Props) {
+export function FileCard({ file, owned, selected, onSelect, handlers, readOnly }: Props) {
   return (
     <li
       className={cn(
@@ -36,15 +37,19 @@ export function FileCard({ file, owned, selected, onSelect, handlers }: Props) {
         <FileThumb fileId={file.id} mime={file.mime_type} variant="tile" />
       </button>
 
-      {/* Always visible once selected or on touch screens; otherwise on hover or focus. */}
-      <div
-        className={cn(
-          "absolute top-2 left-2 rounded-md bg-background/90 p-1 shadow-sm transition-opacity",
-          selected ? "opacity-100" : "opacity-0 group-hover/card:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
-        )}
-      >
-        <Checkbox aria-label={`Select ${file.filename}`} checked={selected} onCheckedChange={onSelect} className="block" />
-      </div>
+      {!readOnly && (
+        <>
+        {/* Always visible once selected or on touch screens; otherwise on hover or focus. */}
+        <div
+          className={cn(
+            "absolute top-2 left-2 rounded-md bg-background/90 p-1 shadow-sm transition-opacity",
+            selected ? "opacity-100" : "opacity-0 group-hover/card:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
+          )}
+        >
+          <Checkbox aria-label={`Select ${file.filename}`} checked={selected} onCheckedChange={onSelect} className="block" />
+        </div>
+        </>
+      )}
       {file.visibility === "public" && <VisibilityBadge visibility="public" className="absolute top-2 right-2 shadow-sm" />}
 
       <div className="flex items-start gap-1 border-t px-3 py-2.5">
@@ -65,7 +70,7 @@ export function FileCard({ file, owned, selected, onSelect, handlers }: Props) {
             )}
           </p>
         </div>
-        <FileActions file={file} owned={owned} handlers={handlers} className="-mr-1.5" />
+        <FileActions file={file} owned={owned} handlers={handlers} readOnly={readOnly} className="-mr-1.5" />
       </div>
     </li>
   );

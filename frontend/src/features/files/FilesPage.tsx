@@ -2,15 +2,13 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   GlobeIcon,
-  LayoutGridIcon,
-  ListIcon,
   LockIcon,
   SearchIcon,
   Trash2Icon,
   UploadIcon,
   UsersIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type DragEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -24,11 +22,14 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ViewToggle } from "@/components/ViewToggle";
 import { VisibilityBadge } from "@/components/VisibilityBadge";
 import { PageHeader } from "@/components/PageHeader";
 import { downloadWithAuth, errorMessage } from "@/lib/api";
 import { formatBytes, formatDateTime, formatWhen, KIND_LABELS } from "@/lib/format";
-import { useMeta } from "@/lib/meta";
+import { useUser } from "@/auth/context";
+import { useIsDemo, useMeta } from "@/lib/meta";
+import { useViewMode } from "@/lib/viewMode";
 import type { FileItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +39,7 @@ import { PreviewDialog } from "./PreviewDialog";
 import { PAGE_SIZE, useFileMutations, useFiles, useInvalidateFiles, type FileQuery } from "./queries";
 import { RenameDialog } from "./RenameDialog";
 import { ShareDialog } from "./ShareDialog";
+import { UploadDialog } from "./UploadDialog";
 import { UploadPanel } from "./UploadPanel";
 import { useUploads } from "./useUploads";
 
@@ -121,6 +123,12 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
   );
 
   const [search, setSearch] = useState(query.q);
+  // The top-bar search changes the URL from outside this page; follow it.
+  const [seenQ, setSeenQ] = useState(query.q);
+  if (query.q !== seenQ) {
+    setSeenQ(query.q);
+    setSearch(query.q);
+  }
   const debouncedSearch = useDebounced(search);
   useEffect(() => {
     if (debouncedSearch !== query.q) update({ q: debouncedSearch });
@@ -128,8 +136,9 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch]);
 
-  // The layout is remembered in the URL too. Grid is the default.
-  const view: "grid" | "list" = params.get("view") === "list" ? "list" : "grid";
+  const [view] = useViewMode();
+  // The shared demo account can look but not change anything.
+  const readOnly = useIsDemo(useUser().email);
 
   const meta = useMeta();
   const files = useFiles(query);
@@ -143,7 +152,8 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<FileItem[] | null>(null);
   const [dragging, setDragging] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  // Files waiting in the upload dialog; null means the dialog is closed.
+  const [staged, setStaged] = useState<File[] | null>(null);
 
   const items = useMemo(() => files.data?.items ?? [], [files.data]);
   const total = files.data?.total ?? 0;
@@ -221,10 +231,11 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
   function onDrop(e: DragEvent) {
     e.preventDefault();
     setDragging(false);
-    if (owned && e.dataTransfer.files.length > 0) uploads.add([...e.dataTransfer.files]);
+    // Dropped files go to the upload dialog first, to choose who can see them.
+    if (e.dataTransfer.files.length > 0) setStaged([...(staged ?? []), ...e.dataTransfer.files]);
   }
 
-  const dropHandlers = owned
+  const dropHandlers = owned && !readOnly
     ? {
         onDragOver: (e: DragEvent) => {
           if (e.dataTransfer.types.includes("Files")) {
@@ -249,25 +260,11 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
             : "Files other people have shared with you. Removing one here doesn't affect the owner's copy."
         }
       >
-        {owned && (
-          <>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              className="sr-only"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(e) => {
-                if (e.target.files?.length) uploads.add([...e.target.files]);
-                e.target.value = ""; // allow choosing the same file again
-              }}
-            />
-            <Button onClick={() => fileInput.current?.click()}>
-              <UploadIcon />
-              Upload files
-            </Button>
-          </>
+        {owned && !readOnly && (
+          <Button onClick={() => setStaged([])}>
+            <UploadIcon />
+            Upload files
+          </Button>
         )}
       </PageHeader>
 
@@ -324,26 +321,7 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
             Clear filters
           </Button>
         )}
-        <div className="ml-auto flex rounded-lg border p-0.5" role="group" aria-label="Layout">
-          <Button
-            variant={view === "grid" ? "secondary" : "ghost"}
-            size="icon-sm"
-            aria-label="Grid view"
-            aria-pressed={view === "grid"}
-            onClick={() => update({ view: "" }, false)}
-          >
-            <LayoutGridIcon />
-          </Button>
-          <Button
-            variant={view === "list" ? "secondary" : "ghost"}
-            size="icon-sm"
-            aria-label="List view"
-            aria-pressed={view === "list"}
-            onClick={() => update({ view: "list" }, false)}
-          >
-            <ListIcon />
-          </Button>
-        </div>
+        <ViewToggle className="ml-auto" />
       </div>
 
       {selectedItems.length > 0 && (
@@ -374,7 +352,9 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
       <div
         className={cn(
           "transition-opacity",
-          (view === "list" || (!files.isPending && items.length === 0)) && "overflow-hidden rounded-xl border bg-card",
+          // Rows sit straight on the page, divided by hairlines, the way a file
+          // manager lists things. Only the empty state gets a box.
+          !files.isPending && (files.isError || items.length === 0) && "overflow-hidden rounded-xl border bg-card",
           files.isPlaceholderData && "opacity-60",
         )}
       >
@@ -415,13 +395,15 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
                 {filtered
                   ? "Try a different search, or clear the filters."
                   : owned
-                    ? `Drop files anywhere on this page, or choose them from your computer. Up to ${formatBytes(meta.max_upload_bytes)} each.`
+                    ? readOnly
+                      ? "The demo account is read-only."
+                      : `Drop files anywhere on this page, or choose them from your computer. Up to ${formatBytes(meta.max_upload_bytes)} each.`
                     : "When someone shares a file with your email address, it appears here."}
               </EmptyDescription>
             </EmptyHeader>
-            {owned && !filtered && (
+            {owned && !filtered && !readOnly && (
               <EmptyContent>
-                <Button onClick={() => fileInput.current?.click()}>
+                <Button onClick={() => setStaged([])}>
                   <UploadIcon />
                   Upload files
                 </Button>
@@ -438,6 +420,7 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
                 selected={selected.has(file.id)}
                 onSelect={(on) => toggle(file.id, on)}
                 handlers={handlers}
+                readOnly={readOnly}
               />
             ))}
           </ul>
@@ -445,7 +428,7 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-10">
+                <TableHead className={cn("w-10", readOnly && "hidden")}>
                   <Checkbox
                     aria-label="Select all files on this page"
                     checked={allSelected}
@@ -464,8 +447,8 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
             </TableHeader>
             <TableBody>
               {items.map((file) => (
-                <TableRow key={file.id} data-state={selected.has(file.id) ? "selected" : undefined}>
-                  <TableCell>
+                <TableRow key={file.id} data-state={selected.has(file.id) ? "selected" : undefined} className="group/row">
+                  <TableCell className={cn(readOnly && "hidden")}>
                     <Checkbox
                       aria-label={`Select ${file.filename}`}
                       checked={selected.has(file.id)}
@@ -512,7 +495,7 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
                     {formatWhen(file.created_at)}
                   </TableCell>
                   <TableCell>
-                    <FileActions file={file} owned={owned} handlers={handlers} />
+                    <FileActions file={file} owned={owned} handlers={handlers} readOnly={readOnly} />
                   </TableCell>
                 </TableRow>
               ))}
@@ -536,7 +519,7 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
         </div>
       )}
 
-      <PreviewDialog file={opened} owned={owned} handlers={handlers} onClose={() => setOpenId(null)} />
+      <PreviewDialog file={opened} owned={owned} handlers={handlers} readOnly={readOnly} onClose={() => setOpenId(null)} />
       <RenameDialog file={renaming} onClose={() => setRenaming(null)} />
       <ShareDialog file={sharing} onClose={() => setSharingId(null)} />
       <ConfirmDialog
@@ -555,6 +538,14 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
         }
         confirmLabel={deleting?.length === 1 ? (owned ? "Delete file" : "Remove file") : `${owned ? "Delete" : "Remove"} ${deleting?.length ?? 0} files`}
         onConfirm={confirmDelete}
+      />
+      <UploadDialog
+        open={staged !== null}
+        files={staged ?? []}
+        onFilesChange={setStaged}
+        maxBytes={meta.max_upload_bytes}
+        onClose={() => setStaged(null)}
+        onUpload={(chosen, visibility) => uploads.add(chosen, visibility)}
       />
       <UploadPanel tasks={uploads.tasks} active={uploads.active} onCancel={uploads.cancel} onClear={uploads.clearFinished} />
     </div>
