@@ -87,15 +87,6 @@ func (a *API) routes() http.Handler {
 	// the router and never reaches a handler.
 	mux.Handle("GET /healthz", public(a.handleHealth))
 	mux.Handle("GET /api/v1/meta", public(a.handleMeta))
-	// TEMPORARY: shows which forwarding headers reach the server. Remove once
-	// the proxy chain in production is understood.
-	mux.HandleFunc("GET /api/v1/debug-forwarding", func(w http.ResponseWriter, r *http.Request) {
-		out := map[string]any{"remote_addr": r.RemoteAddr, "detected_client_ip": a.clientIP(r), "trusted_proxies": a.cfg.TrustedProxies, "rate_limit": a.cfg.RateLimitEnabled}
-		for _, h := range []string{"X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip", "True-Client-Ip", "X-Vercel-Forwarded-For", "X-Vercel-Proxied-For", "Forwarded", "Cf-Ray", "X-Vercel-Id"} {
-			out[h] = r.Header.Values(h)
-		}
-		writeJSON(w, http.StatusOK, out)
-	})
 
 	const v1 = "/api/v1"
 

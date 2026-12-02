@@ -196,8 +196,16 @@ func (a *API) requireAdmin(next http.Handler) http.Handler {
 //
 // X-Forwarded-For is a list each proxy appends to: "client, proxy1, proxy2".
 // Anything a client sends in that header arrives at the left end, so the left
-// side cannot be trusted. Counting TrustedProxies entries in from the right
-// gives the address the outermost proxy we control actually saw.
+// side cannot be trusted. With TrustedProxies = n, the client is the n-th
+// entry from the right: the address the outermost proxy we rely on reported.
+//
+// In production the chain is browser -> Vercel -> Cloudflare -> Render, and
+// the header arrives as "browser, Vercel, Cloudflare, Render-internal", so
+// n is 4. (Vercel replaces whatever the browser sent, so entry 4 is real.)
+//
+// If there are fewer entries than expected, the request skipped a proxy, for
+// example by calling the API host directly. Then the leftmost entry is used:
+// with nothing extra in the list, it is the address the first proxy saw.
 func (a *API) clientIP(r *http.Request) string {
 	if n := a.cfg.TrustedProxies; n > 0 {
 		var hops []string
@@ -210,6 +218,9 @@ func (a *API) clientIP(r *http.Request) string {
 		}
 		if len(hops) >= n {
 			return hops[len(hops)-n]
+		}
+		if len(hops) > 0 {
+			return hops[0]
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)

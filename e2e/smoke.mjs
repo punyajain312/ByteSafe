@@ -6,7 +6,7 @@
 //
 // It signs up two users, uploads, searches, renames, shares, opens a public
 // link as a guest, and walks through the admin pages. Screenshots go to shots/.
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import fs from "node:fs";
 
 fs.mkdirSync("shots", { recursive: true });
@@ -26,7 +26,9 @@ function check(name, ok, detail = "") {
   results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  -- " + detail : ""}`);
 }
 
-const browser = await chromium.launch();
+// BROWSER=firefox or BROWSER=webkit runs the same checks in another engine.
+const engine = process.env.BROWSER ?? "chromium";
+const browser = await playwright[engine].launch();
 
 async function newPage(opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, ...opts });
@@ -155,7 +157,7 @@ try {
   await a.page.getByRole("button", { name: "Share", exact: true }).click();
   await a.page.getByRole("dialog").getByText(bob.email).first().waitFor();
   check("share with a person: appears under people with access", true);
-  await a.ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
+  if (engine === "chromium") await a.ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
   await a.page.getByRole("button", { name: "Create public link" }).click();
   await a.page.getByText("Public link is on").waitFor();
   const link = await a.page.getByLabel("Public link").inputValue();
@@ -272,7 +274,7 @@ try {
   }
 
   // mobile
-  const m = await newPage({ viewport: { width: 390, height: 780 }, isMobile: true });
+  const m = await newPage({ viewport: { width: 390, height: 780 }, ...(engine === "firefox" ? {} : { isMobile: true }) });
   await login(m.page, alice.email, "new-password-456");
   await m.page.goto(BASE + "/files");
   await m.page.getByRole("heading", { name: "My files" }).waitFor();

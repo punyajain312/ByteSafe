@@ -66,7 +66,8 @@ function Preview({ file }: { file: FileItem }) {
       // <object> rather than <iframe>: where a browser has no built-in PDF
       // viewer (many phones), it shows the message inside instead of a blank box.
       return (
-        <object data={url} type="application/pdf" aria-label={`Preview of ${file.filename}`} className="h-[55vh] w-full bg-background">
+        // The top margin keeps the dialog's close button off the viewer's toolbar.
+        <object data={url} type="application/pdf" aria-label={`Preview of ${file.filename}`} className="mt-11 h-[55vh] w-full bg-background">
           <div className="grid h-full place-items-center gap-3 px-6 py-10 text-center">
             <FileGlyph mime={file.mime_type} className="size-20 rounded-3xl [&_svg]:size-10" />
             <p className="text-sm text-muted-foreground">This browser can't show PDFs here. Download it to open.</p>

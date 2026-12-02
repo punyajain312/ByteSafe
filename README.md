@@ -84,7 +84,7 @@ Token buckets held in memory, keyed by client IP or by account:
 | Sign in | account email | 8 | 2 per minute |
 | Refresh and sign out | IP | 60 | 1 per second |
 
-A limited request gets `429` with a `Retry-After` header. The client IP is read from `X-Forwarded-For` by counting `TRUSTED_PROXIES` entries from the right, so a client cannot dodge a limit by sending its own header.
+A limited request gets `429` with a `Retry-After` header. The client IP is read from `X-Forwarded-For` by counting `TRUSTED_PROXIES` entries from the right. In production that header arrives as `browser, Vercel, Cloudflare, Render-internal`, so the value is 4, and because Vercel replaces whatever the browser sent, a visitor cannot dodge a limit by sending their own header.
 
 ## Run it locally
 
@@ -207,6 +207,7 @@ Backend variables are documented in `backend/.env.example`. The two required one
 
 - File contents live on the server's local disk. On a host without a persistent disk (such as Render's free tier), uploaded files are lost when the service restarts. Moving `internal/storage` to S3-compatible object storage is the next step.
 - Rate limits are per server process. Running several servers would need a shared store such as Redis.
+- The per-IP limits assume requests arrive through the frontend's `/api` forwarding. Someone who calls the API host directly and adds their own `X-Forwarded-For` entries can pick the address they are counted under. The per-account sign-in limit does not depend on the address and still applies. Closing this needs a secret header added by the frontend host, so the API can tell the two paths apart.
 - Downloads and previews of your own files are loaded into browser memory, which is fine at the 25 MB limit but would not suit very large files.
 - There is no email verification or password reset, since both need an email service.
 - Deleting an original file does not remove copies already shared with other people.

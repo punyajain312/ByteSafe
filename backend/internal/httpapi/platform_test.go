@@ -64,19 +64,27 @@ func TestLoginLimitIsPerAccount(t *testing.T) {
 }
 
 func TestRateLimitUsesTrustedProxyHop(t *testing.T) {
+	// The production chain: "browser, Vercel, Cloudflare, Render-internal".
 	a := newApp(t,
 		withLimits(httpapi.Limits{API: httpapi.Limit{Burst: 2, Every: time.Hour}, Auth: relaxed, Session: relaxed, Login: relaxed}),
-		func(o *options) { o.trustedHops = 1 },
+		func(o *options) { o.trustedHops = 4 },
 	)
 	get := func(forwardedFor string) int {
 		return a.req("GET", "/public/files").header("X-Forwarded-For", forwardedFor).do().Status
 	}
-	// One trusted proxy: the client is the last entry. Entries a client adds
-	// on the left are ignored, so faking them does not dodge the limit.
-	eq(t, "client A, 1st", get("203.0.113.7"), http.StatusOK)
-	eq(t, "client A, 2nd, with a forged prefix", get("1.1.1.1, 203.0.113.7"), http.StatusOK)
-	eq(t, "client A, 3rd, another forged prefix", get("2.2.2.2, 203.0.113.7"), http.StatusTooManyRequests)
-	eq(t, "client B has its own budget", get("198.51.100.9"), http.StatusOK)
+	const proxies = ", 3.6.38.247, 104.23.160.190, 10.30.40.187"
+
+	// The proxies in between change from request to request; the client does not.
+	eq(t, "client A, 1st", get("203.0.113.7"+proxies), http.StatusOK)
+	eq(t, "client A, 2nd, via other proxies", get("203.0.113.7, 3.6.99.1, 104.23.1.1, 10.1.1.1"), http.StatusOK)
+	eq(t, "client A, 3rd", get("203.0.113.7"+proxies), http.StatusTooManyRequests)
+	eq(t, "client B has its own budget", get("198.51.100.9"+proxies), http.StatusOK)
+
+	// A request that skipped the first proxy has one entry fewer. Its
+	// leftmost entry is the address the next proxy saw.
+	eq(t, "direct caller, 1st", get("192.0.2.50, 104.23.216.31, 10.25.84.5"), http.StatusOK)
+	eq(t, "direct caller, 2nd", get("192.0.2.50, 104.23.9.9, 10.9.9.9"), http.StatusOK)
+	eq(t, "direct caller, 3rd", get("192.0.2.50, 104.23.216.31, 10.25.84.5"), http.StatusTooManyRequests)
 }
 
 func TestCORS(t *testing.T) {
