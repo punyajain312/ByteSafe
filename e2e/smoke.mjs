@@ -14,7 +14,8 @@ fs.mkdirSync("shots", { recursive: true });
 // Where the app is running. The app must be able to reach the API at /api.
 const BASE = process.env.APP_URL ?? "http://localhost:5173";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "admin@example.com";
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "local-admin-password";
+// Leave ADMIN_PASSWORD unset to skip the admin pages.
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const stamp = Date.now();
 const alice = { name: "Alice Liddell", email: `alice${stamp}@example.com`, password: "password-123" };
 const bob = { name: "Bob Stone", email: `bob${stamp}@example.com`, password: "password-123" };
@@ -218,37 +219,43 @@ try {
   await login(a.page, alice.email, "new-password-456");
   check("sign in with the new password", true);
 
-  // admin
-  const ad = await newPage();
-  await login(ad.page, ADMIN_EMAIL, ADMIN_PASSWORD);
-  await ad.page.goto(BASE + "/admin");
-  await ad.page.getByText("Uploads per day").waitFor();
-  await ad.page.waitForTimeout(600);
-  await ad.page.screenshot({ path: "shots/10-admin-overview.png", fullPage: true });
-  check("admin overview renders", true);
-  await ad.page.goto(BASE + "/admin/users");
-  await ad.page.getByText(bob.email).waitFor();
-  await ad.page.screenshot({ path: "shots/11-admin-users.png" });
-  await ad.page.getByRole("button", { name: "Actions for Bob Stone" }).first().click();
-  await ad.page.getByRole("menuitem", { name: "Make admin" }).click();
-  await ad.page.getByRole("button", { name: "Make admin" }).click();
-  await ad.page.getByText("Bob Stone is now an admin").waitFor();
-  check("admin promotes a user", true);
-  await ad.page.goto(BASE + "/admin/files");
-  await ad.page.getByText("meeting-notes.md").waitFor();
-  await ad.page.screenshot({ path: "shots/12-admin-files.png" });
-  await ad.page.getByRole("button", { name: "Actions for meeting-notes.md" }).first().click();
-  await ad.page.getByRole("menuitem", { name: "Delete file" }).click();
-  await ad.page.getByRole("button", { name: "Delete file" }).click();
-  await ad.page.getByText("File deleted").waitFor();
-  check("admin deletes a file", true);
+  if (ADMIN_PASSWORD) {
+    // admin
+    const ad = await newPage();
+    await login(ad.page, ADMIN_EMAIL, ADMIN_PASSWORD);
+    await ad.page.goto(BASE + "/admin");
+    await ad.page.getByText("Uploads per day").waitFor();
+    await ad.page.waitForTimeout(600);
+    await ad.page.screenshot({ path: "shots/10-admin-overview.png", fullPage: true });
+    check("admin overview renders", true);
+    await ad.page.goto(BASE + "/admin/users");
+    await ad.page.getByText(bob.email).waitFor();
+    await ad.page.screenshot({ path: "shots/11-admin-users.png" });
+    await ad.page.getByRole("button", { name: "Actions for Bob Stone" }).first().click();
+    await ad.page.getByRole("menuitem", { name: "Make admin" }).click();
+    await ad.page.getByRole("button", { name: "Make admin" }).click();
+    await ad.page.getByText("Bob Stone is now an admin").waitFor();
+    check("admin promotes a user", true);
+    await ad.page.goto(BASE + "/admin/files");
+    await ad.page.getByText("meeting-notes.md").waitFor();
+    await ad.page.screenshot({ path: "shots/12-admin-files.png" });
+    await ad.page.getByRole("button", { name: "Actions for meeting-notes.md" }).first().click();
+    await ad.page.getByRole("menuitem", { name: "Delete file" }).click();
+    await ad.page.getByRole("button", { name: "Delete file" }).click();
+    await ad.page.getByText("File deleted").waitFor();
+    check("admin deletes a file", true);
 
-  // dark theme + mobile
-  await ad.page.getByRole("button", { name: /Switch to dark theme|Switch to light theme/ }).click();
-  await ad.page.goto(BASE + "/admin");
-  await ad.page.getByText("Uploads per day").waitFor();
-  await ad.page.waitForTimeout(600);
-  await ad.page.screenshot({ path: "shots/13-admin-dark.png", fullPage: true });
+    // dark theme
+    await ad.page.getByRole("button", { name: /Switch to dark theme|Switch to light theme/ }).click();
+    await ad.page.goto(BASE + "/admin");
+    await ad.page.getByText("Uploads per day").waitFor();
+    await ad.page.waitForTimeout(600);
+    await ad.page.screenshot({ path: "shots/13-admin-dark.png", fullPage: true });
+  } else {
+    results.push("SKIP  admin pages (ADMIN_PASSWORD not set)");
+  }
+
+  // mobile
   const m = await newPage({ viewport: { width: 390, height: 780 }, isMobile: true });
   await login(m.page, alice.email, "new-password-456");
   await m.page.getByRole("heading", { name: "My files" }).waitFor();

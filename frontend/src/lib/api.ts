@@ -1,8 +1,11 @@
 import type { Session, UploadResult } from "./types";
 
-// Empty by default: the app calls /api on its own origin, and the dev server
+// The app always calls /api on its own origin, and the dev server
 // (vite.config.ts) or the host (vercel.json) forwards that to the Go API.
-const BASE = (import.meta.env.VITE_API_BASE_URL ?? "") + "/api/v1";
+// This is deliberate, not a default: the refresh cookie is only stored and
+// sent when the API is on the same site as the page. Pointing the browser
+// straight at another API address would silently break staying signed in.
+const BASE = "/api/v1";
 
 // Uploads can be sent straight to the API's own address instead of through the
 // host's /api forwarding, for hosts whose forwarding limits request size.
