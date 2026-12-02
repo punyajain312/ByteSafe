@@ -28,6 +28,8 @@ const kindConfig = {
   other: { label: KIND_LABELS.other, color: "var(--kind-other)" },
 } satisfies ChartConfig;
 
+// The charts draw without an entry animation. The library replays it every
+// time the chart is resized, which makes the data flicker out and back in.
 const dayLabel = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 
 function sum(values: number[]): number {
@@ -164,7 +166,7 @@ export function AdminOverviewPage() {
                   <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={28} />
                   <YAxis tickLine={false} axisLine={false} width={62} tickFormatter={(v: number) => formatBytes(v)} />
                   <ChartTooltip cursor={false} content={<ChartTooltipContent formatter={(v) => formatBytes(Number(v))} />} />
-                  <Area dataKey="total" type="monotone" stroke="var(--color-total)" strokeWidth={2} fill="url(#growth-fill)" />
+                  <Area dataKey="total" type="monotone" stroke="var(--color-total)" strokeWidth={2} fill="url(#growth-fill)" isAnimationActive={false} />
                 </AreaChart>
               </ChartContainer>
             )}
@@ -184,7 +186,7 @@ export function AdminOverviewPage() {
                 <ChartContainer config={kindConfig} className="mx-auto aspect-square h-36">
                   <PieChart accessibilityLayer>
                     <ChartTooltip content={<ChartTooltipContent nameKey="kind" hideLabel formatter={(v) => formatBytes(Number(v))} />} />
-                    <Pie data={kinds} dataKey="bytes" nameKey="kind" innerRadius={42} outerRadius={68} paddingAngle={2} strokeWidth={0}>
+                    <Pie data={kinds} dataKey="bytes" nameKey="kind" innerRadius={42} outerRadius={68} paddingAngle={2} strokeWidth={0} isAnimationActive={false}>
                       {kinds.map((k) => (
                         <Cell key={k.kind} fill={`var(--kind-${k.kind})`} />
                       ))}
@@ -224,7 +226,7 @@ export function AdminOverviewPage() {
                   <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={32} />
                   <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={24} />
                   <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
-                  <Bar dataKey="count" fill="var(--color-count)" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="count" fill="var(--color-count)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ChartContainer>
             )}
