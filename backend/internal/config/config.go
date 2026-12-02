@@ -40,6 +40,7 @@ type Config struct {
 	AdminPassword string
 
 	// DemoData fills the server with sample people and files at startup.
+	// It defaults to on.
 	DemoData bool
 }
 
@@ -85,7 +86,10 @@ func Load() (Config, error) {
 	cfg.CookieSecure = getbool("COOKIE_SECURE", strings.HasPrefix(cfg.AppURL, "https://"))
 	cfg.CookieSameSiteNone = getbool("COOKIE_SAMESITE_NONE", false)
 	cfg.RateLimitEnabled = getbool("RATE_LIMIT_ENABLED", true)
-	cfg.DemoData = getbool("DEMO_DATA", false)
+	// On unless turned off: this project is shown far more often than it is
+	// used, and an empty server shows nothing. Set DEMO_DATA=false to run it
+	// for real.
+	cfg.DemoData = getbool("DEMO_DATA", true)
 	if cfg.CookieSameSiteNone && !cfg.CookieSecure {
 		return cfg, errors.New("COOKIE_SAMESITE_NONE requires COOKIE_SECURE (browsers reject SameSite=None cookies without Secure)")
 	}

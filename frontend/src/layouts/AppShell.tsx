@@ -8,7 +8,6 @@ import {
   LogOutIcon,
   SettingsIcon,
   ShieldIcon,
-  UserCogIcon,
   UsersIcon,
 } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -106,10 +105,6 @@ function UserMenu() {
           <DropdownMenuContent side="top" align="start" className="min-w-56">
             <DropdownMenuGroup>
               <DropdownMenuLabel>{user.role === "admin" ? "Signed in as an admin" : "Signed in"}</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => navigate("/settings")}>
-                <UserCogIcon />
-                Account settings
-              </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={signOut}>
