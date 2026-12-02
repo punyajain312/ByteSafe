@@ -139,6 +139,34 @@ func (a *API) handleDownload(w http.ResponseWriter, r *http.Request) {
 	serveBlob(w, r, blob, file)
 }
 
+func (a *API) handleThumbnail(w http.ResponseWriter, r *http.Request) {
+	file, err := a.files.Thumbnail(r.Context(), userID(r.Context()), r.PathValue("id"))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	defer file.Close()
+	serveThumbnail(w, r, file, "private, max-age=86400")
+}
+
+func (a *API) handlePublicThumbnail(w http.ResponseWriter, r *http.Request) {
+	file, err := a.files.PublicThumbnail(r.Context(), r.PathValue("shareID"))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	defer file.Close()
+	serveThumbnail(w, r, file, "public, max-age=3600")
+}
+
+// serveThumbnail sends a preview. A file's content never changes (a new
+// upload is a new file), so the browser may keep previews for a while.
+func serveThumbnail(w http.ResponseWriter, r *http.Request, file *os.File, cacheControl string) {
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", cacheControl)
+	http.ServeContent(w, r, "", time.Time{}, file)
+}
+
 // serveBlob sends a stored file as an attachment.
 func serveBlob(w http.ResponseWriter, r *http.Request, blob models.Blob, file *os.File) {
 	contentType := blob.MimeType

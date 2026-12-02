@@ -66,7 +66,32 @@ func (s *Store) AdminStats(ctx context.Context) (models.AdminStats, error) {
 		}
 		st.ByKind = append(st.ByKind, k)
 	}
-	return st, kinds.Err()
+	if err := kinds.Err(); err != nil {
+		return st, err
+	}
+
+	top, err := s.db.QueryContext(ctx, `
+        SELECT u.id, u.name, u.email, u.role, u.created_at, COUNT(f.id), COALESCE(SUM(f.size), 0) AS bytes
+        FROM users u JOIN files f ON f.user_id = u.id
+        GROUP BY u.id ORDER BY bytes DESC, u.id LIMIT 5`)
+	if err != nil {
+		return st, err
+	}
+	defer top.Close()
+	st.TopUsers = []models.AdminUser{}
+	for top.Next() {
+		var u models.AdminUser
+		if err := top.Scan(&u.ID, &u.Name, &u.Email, &u.Role, &u.CreatedAt, &u.FileCount, &u.StorageBytes); err != nil {
+			return st, err
+		}
+		st.TopUsers = append(st.TopUsers, u)
+	}
+	if err := top.Err(); err != nil {
+		return st, err
+	}
+
+	st.RecentFiles, _, err = s.AdminListFiles(ctx, "", 8, 0)
+	return st, err
 }
 
 func (s *Store) AdminListUsers(ctx context.Context, query string, limit, offset int) ([]models.AdminUser, int, error) {

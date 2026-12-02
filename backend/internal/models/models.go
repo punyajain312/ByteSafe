@@ -10,6 +10,10 @@ const (
 	VisibilityPrivate = "private"
 	VisibilityPublic  = "public"
 	VisibilityShared  = "shared" // a copy another user shared with you
+
+	// DemoEmail is the sample account visitors can sign in to when demo data
+	// is enabled. Its name and password cannot be changed.
+	DemoEmail = "demo@demo.bytesafe.app"
 )
 
 type User struct {
@@ -138,4 +142,6 @@ type AdminStats struct {
 	TotalDownloads int         `json:"total_downloads"`
 	UploadsByDay   []DayCount  `json:"uploads_by_day"` // last 30 days, oldest first
 	ByKind         []KindCount `json:"by_kind"`
+	TopUsers       []AdminUser `json:"top_users"`    // five largest by storage
+	RecentFiles    []AdminFile `json:"recent_files"` // eight newest uploads
 }

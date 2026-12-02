@@ -45,6 +45,7 @@ type options struct {
 	limits      *httpapi.Limits // nil = rate limiting off
 	maxUpload   int64
 	trustedHops int
+	demo        bool
 }
 
 func newApp(t *testing.T, opts ...func(*options)) *app {
@@ -83,6 +84,7 @@ func newApp(t *testing.T, opts ...func(*options)) *app {
 		AdminPassword:    adminPassword,
 		TrustedProxies:   o.trustedHops,
 		RateLimitEnabled: o.limits != nil,
+		DemoData:         o.demo,
 	}
 	limits := httpapi.DefaultLimits()
 	if o.limits != nil {
@@ -296,7 +298,8 @@ func (a *app) blobsOnDisk() int {
 	entries, _ := os.ReadDir(a.dir)
 	n := 0
 	for _, e := range entries {
-		if !strings.HasSuffix(e.Name(), ".tmp") {
+		// Skip the thumbs/ folder and any temp file.
+		if !e.IsDir() && !strings.HasSuffix(e.Name(), ".tmp") {
 			n++
 		}
 	}

@@ -12,7 +12,9 @@ import (
 
 	"github.com/punyajain312/bytesafe/backend/internal/config"
 	"github.com/punyajain312/bytesafe/backend/internal/db"
+	"github.com/punyajain312/bytesafe/backend/internal/demo"
 	"github.com/punyajain312/bytesafe/backend/internal/httpapi"
+	"github.com/punyajain312/bytesafe/backend/internal/storage"
 	"github.com/punyajain312/bytesafe/backend/migrations"
 
 	"github.com/joho/godotenv"
@@ -65,6 +67,20 @@ func run() error {
 		// timeout because large uploads and downloads legitimately take long.
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
+	}
+
+	if cfg.DemoData {
+		// Runs beside the server: generating the sample files takes a few
+		// seconds and must not delay the health check.
+		go func() {
+			blobs, err := storage.NewLocal(cfg.UploadDir)
+			if err == nil {
+				err = demo.Ensure(ctx, database, blobs)
+			}
+			if err != nil {
+				slog.Error("demo data", "error", err)
+			}
+		}()
 	}
 
 	serverErr := make(chan error, 1)

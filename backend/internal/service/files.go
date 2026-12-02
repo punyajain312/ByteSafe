@@ -104,6 +104,46 @@ func (f *Files) Open(ctx context.Context, userID, fileID string) (models.Blob, *
 	return blob, file, err
 }
 
+// Thumbnail opens a small preview of an image the caller owns.
+func (f *Files) Thumbnail(ctx context.Context, userID, fileID string) (*os.File, error) {
+	blob, err := f.store.OwnedBlob(ctx, userID, fileID)
+	if err != nil {
+		return nil, err
+	}
+	return f.thumbnail(blob)
+}
+
+// PublicThumbnail opens a preview of a public image. Unlike a download, it
+// does not count as one.
+func (f *Files) PublicThumbnail(ctx context.Context, shareID string) (*os.File, error) {
+	blob, err := f.store.PublicBlob(ctx, shareID)
+	if err != nil {
+		return nil, err
+	}
+	return f.thumbnail(blob)
+}
+
+func (f *Files) thumbnail(blob models.Blob) (*os.File, error) {
+	if !canThumbnail(blob.MimeType) {
+		return nil, apperr.NotFound
+	}
+	file, err := f.blobs.Thumbnail(blob.Hash)
+	if errors.Is(err, storage.ErrNoThumbnail) || os.IsNotExist(err) {
+		return nil, apperr.NotFound
+	}
+	return file, err
+}
+
+// canThumbnail lists the image types the server can decode. SVG is left out
+// on purpose: it is XML that can carry scripts, not a bitmap.
+func canThumbnail(mimeType string) bool {
+	switch mimeType {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return true
+	}
+	return false
+}
+
 func (f *Files) Rename(ctx context.Context, userID, fileID, filename string) error {
 	filename, err := cleanFilename(filename)
 	if err != nil {

@@ -196,3 +196,16 @@ func (s *Store) TakePublicDownload(ctx context.Context, shareID string) (models.
     `, shareID).Scan(&b.Filename, &b.MimeType, &b.Hash)
 	return b, translate(err)
 }
+
+// PublicBlob returns the blob behind a public file without counting a download.
+func (s *Store) PublicBlob(ctx context.Context, shareID string) (models.Blob, error) {
+	var b models.Blob
+	err := s.db.QueryRowContext(ctx, `
+        SELECT f.filename, f.mime_type, b.hash
+        FROM public_files pf
+        JOIN files f      ON f.id = pf.file_id
+        JOIN file_blobs b ON b.id = f.blob_id
+        WHERE pf.id = $1 AND f.visibility = 'public'
+    `, shareID).Scan(&b.Filename, &b.MimeType, &b.Hash)
+	return b, translate(err)
+}

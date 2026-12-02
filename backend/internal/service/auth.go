@@ -23,6 +23,7 @@ var (
 	// ErrRefreshRace means another request used this refresh token a moment
 	// ago (two browser tabs refreshing together). The client should retry;
 	// by then the browser holds the new cookie.
+	ErrDemoAccount = apperr.New(apperr.KindForbidden, "demo_account", "The demo account's name and password can't be changed")
 	ErrRefreshRace = apperr.New(apperr.KindConflict, "refresh_in_progress", "Session is being refreshed. Try again.")
 )
 
@@ -144,6 +145,9 @@ func (a *Auth) Me(ctx context.Context, userID string) (*models.User, error) {
 }
 
 func (a *Auth) UpdateName(ctx context.Context, userID, name string) (*models.User, error) {
+	if err := a.refuseDemo(ctx, userID); err != nil {
+		return nil, err
+	}
 	name = strings.TrimSpace(name)
 	if err := validateName(name); err != nil {
 		return nil, err
@@ -157,6 +161,9 @@ func (a *Auth) ChangePassword(ctx context.Context, userID, current, next, userAg
 	user, err := a.store.UserByID(ctx, userID)
 	if err != nil {
 		return nil, err
+	}
+	if user.Email == models.DemoEmail {
+		return nil, ErrDemoAccount
 	}
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(current)) != nil {
 		return nil, apperr.New(apperr.KindInvalid, "wrong_password", "Your current password is incorrect")
@@ -172,6 +179,18 @@ func (a *Auth) ChangePassword(ctx context.Context, userID, current, next, userAg
 		return nil, err
 	}
 	return a.startSession(ctx, user, "", userAgent)
+}
+
+// refuseDemo stops visitors from locking each other out of the shared demo account.
+func (a *Auth) refuseDemo(ctx context.Context, userID string) error {
+	user, err := a.store.UserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if user.Email == models.DemoEmail {
+		return ErrDemoAccount
+	}
+	return nil
 }
 
 // EnsureAdmin creates (or resets) the admin account from config at startup,

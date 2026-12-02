@@ -7,6 +7,8 @@ import (
 
 	"github.com/punyajain312/bytesafe/backend/internal/auth"
 	"github.com/punyajain312/bytesafe/backend/internal/config"
+	"github.com/punyajain312/bytesafe/backend/internal/demo"
+	"github.com/punyajain312/bytesafe/backend/internal/models"
 	"github.com/punyajain312/bytesafe/backend/internal/service"
 	"github.com/punyajain312/bytesafe/backend/internal/storage"
 	"github.com/punyajain312/bytesafe/backend/internal/store"
@@ -84,6 +86,7 @@ func (a *API) routes() http.Handler {
 	// Patterns include the method (Go 1.22+): the wrong method gets 405 from
 	// the router and never reaches a handler.
 	mux.Handle("GET /healthz", public(a.handleHealth))
+	mux.Handle("GET /api/v1/meta", public(a.handleMeta))
 
 	const v1 = "/api/v1"
 
@@ -106,6 +109,7 @@ func (a *API) routes() http.Handler {
 	mux.Handle("PATCH "+v1+"/files/{id}", user(a.handleRenameFile))
 	mux.Handle("DELETE "+v1+"/files/{id}", user(a.handleDeleteFile))
 	mux.Handle("GET "+v1+"/files/{id}/download", user(a.handleDownload))
+	mux.Handle("GET "+v1+"/files/{id}/thumbnail", user(a.handleThumbnail))
 
 	// Sharing
 	mux.Handle("PUT "+v1+"/files/{id}/public", user(a.handlePublish))
@@ -118,6 +122,7 @@ func (a *API) routes() http.Handler {
 	mux.Handle("GET "+v1+"/public/files", public(a.handleListPublic))
 	mux.Handle("GET "+v1+"/public/files/{shareID}", public(a.handleGetPublic))
 	mux.Handle("GET "+v1+"/public/files/{shareID}/download", public(a.handlePublicDownload))
+	mux.Handle("GET "+v1+"/public/files/{shareID}/thumbnail", public(a.handlePublicThumbnail))
 
 	// Admin
 	mux.Handle("GET "+v1+"/admin/stats", admin(a.handleAdminStats))
@@ -138,6 +143,17 @@ func (a *API) routes() http.Handler {
 		a.withCORS,
 		a.limitByIP(a.apiLimiter),
 	)
+}
+
+// handleMeta tells the frontend the few server settings it needs, so they
+// are configured in one place and cannot drift apart.
+func (a *API) handleMeta(w http.ResponseWriter, r *http.Request) {
+	meta := map[string]any{"max_upload_bytes": a.cfg.MaxUploadBytes, "demo": nil}
+	if a.cfg.DemoData {
+		meta["demo"] = map[string]string{"email": models.DemoEmail, "password": demo.Password}
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, meta)
 }
 
 func (a *API) handleHealth(w http.ResponseWriter, r *http.Request) {

@@ -17,13 +17,15 @@ var hashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 type Local struct {
 	dir string
+	// thumbSlots limits how many thumbnails are generated at the same time.
+	thumbSlots chan struct{}
 }
 
 func NewLocal(dir string) (*Local, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	return &Local{dir: dir}, nil
+	return &Local{dir: dir, thumbSlots: make(chan struct{}, 2)}, nil
 }
 
 // Staged is an upload that has been written to a temp file and hashed, but
@@ -67,6 +69,12 @@ func (l *Local) Stage(r io.Reader) (*Staged, error) {
 	return &Staged{Hash: hex.EncodeToString(h.Sum(nil)), Size: int64(n) + rest, Head: head, tmp: tmp.Name()}, nil
 }
 
+// Exists reports whether the bytes for hash are on disk.
+func (l *Local) Exists(hash string) bool {
+	_, err := os.Stat(filepath.Join(l.dir, hash))
+	return err == nil && hashPattern.MatchString(hash)
+}
+
 // Commit moves a staged upload to its final, hash-named location.
 // Rename is atomic on one filesystem, so readers never see a half-written file.
 func (l *Local) Commit(s *Staged) error {
@@ -92,6 +100,7 @@ func (l *Local) Remove(hash string) error {
 	if !hashPattern.MatchString(hash) {
 		return errors.New("invalid blob hash")
 	}
+	os.Remove(filepath.Join(l.dir, "thumbs", hash+".jpg")) // its preview, if any
 	err := os.Remove(filepath.Join(l.dir, hash))
 	if os.IsNotExist(err) {
 		return nil
