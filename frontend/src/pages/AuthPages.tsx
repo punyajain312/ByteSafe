@@ -21,27 +21,27 @@ function AuthLayout({ title, subtitle, children, footer }: { title: string; subt
   return (
     <div className="grid min-h-svh lg:grid-cols-[1fr_1.1fr]">
       {/* Brand panel: only on wide screens, where there is room for it. */}
-      <aside className="dark relative isolate hidden flex-col justify-between overflow-hidden bg-ink p-10 text-ink-foreground lg:flex">
+      <aside className="relative isolate hidden flex-col justify-between overflow-hidden bg-primary p-10 text-primary-foreground lg:flex">
         <div className="hatch-texture pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
         <Link to="/" className="self-start rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-          <Logo className="text-lg" />
+          <Logo className="text-lg" onBrand />
         </Link>
         <div>
-          <p className="max-w-md text-4xl leading-[1.08] font-semibold tracking-tight text-balance">
+          <p className="max-w-md text-4xl leading-[1.08] font-semibold tracking-[-0.03em] text-balance">
             A file vault that never stores the same file twice.
           </p>
-          <ul className="mt-8 space-y-3 text-ink-foreground/80">
+          <ul className="mt-8 space-y-3 text-primary-foreground/85">
             {POINTS.map((point) => (
               <li key={point} className="flex gap-3">
-                <CheckIcon className="mt-0.5 size-5 shrink-0 text-saved" aria-hidden="true" />
+                <CheckIcon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                 {point}
               </li>
             ))}
           </ul>
         </div>
-        <div className="flex h-2.5 max-w-sm overflow-hidden rounded-sm bg-white/10" aria-hidden="true">
-          <div className="w-3/5 bg-saved" />
-          <div className="hatch-saved flex-1 opacity-70" />
+        <div className="flex h-2.5 max-w-sm overflow-hidden rounded-sm bg-white/15" aria-hidden="true">
+          <div className="w-3/5 bg-white" />
+          <div className="flex-1 bg-[repeating-linear-gradient(-45deg,oklch(1_0_0/55%)_0_3px,transparent_3px_6px)]" />
         </div>
       </aside>
 

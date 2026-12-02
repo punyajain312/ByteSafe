@@ -31,33 +31,33 @@ const DROPS = [
 
 function VaultAnimation() {
   return (
-    <div className="vault-anim rounded-2xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-sm" aria-hidden="true">
-      <p className="text-xs text-ink-foreground/60">Uploads</p>
+    <div className="vault-anim rounded-2xl border bg-card p-5 shadow-lift" aria-hidden="true">
+      <p className="text-xs font-medium text-muted-foreground">Uploads</p>
       <ul className="mt-2 space-y-2">
         {DROPS.map((d) => (
           <li
             key={d.name}
-            className="flex items-center justify-between gap-4 rounded-lg bg-white/[0.07] px-3 py-2 text-sm"
+            className="flex items-center justify-between gap-4 rounded-lg bg-muted px-3 py-2 text-sm"
             style={{ animation: `vault-drop 7s ${d.delay} infinite both` }}
           >
             <span className="truncate font-medium">{d.name}</span>
-            <span className={cn("font-mono text-xs", d.duplicate ? "text-saved" : "text-ink-foreground/60")}>{d.hash}</span>
+            <span className={cn("font-mono text-xs", d.duplicate ? "font-medium text-primary" : "text-muted-foreground")}>{d.hash}</span>
           </li>
         ))}
       </ul>
 
-      <p className="mt-5 text-xs text-ink-foreground/60">Stored on disk</p>
+      <p className="mt-5 text-xs font-medium text-muted-foreground">Stored on disk</p>
       <div className="mt-2 flex gap-2">
-        <div className="h-14 flex-1 rounded-lg bg-saved" style={{ animation: "vault-drop 7s 0.25s infinite both, vault-pulse 7s infinite" }} />
-        <div className="h-14 flex-1 rounded-lg bg-saved/70" style={{ animation: "vault-drop 7s 0.75s infinite both" }} />
+        <div className="h-14 flex-1 rounded-lg bg-primary" style={{ animation: "vault-drop 7s 0.25s infinite both, vault-pulse 7s infinite" }} />
+        <div className="h-14 flex-1 rounded-lg bg-primary/75" style={{ animation: "vault-drop 7s 0.75s infinite both" }} />
         {/* The duplicate's block appears, then slides onto the first and disappears. */}
         <div
           className="hatch-saved h-14 flex-1 rounded-lg"
           style={{ "--merge-x": "calc(-200% - 1rem)", animation: "vault-drop 7s 1.25s infinite both, vault-merge 7s infinite" } as CSSProperties}
         />
       </div>
-      <p className="mt-4 text-sm" style={{ animation: "vault-count 7s infinite both" }}>
-        3 files uploaded. <span className="font-semibold text-saved">2 stored.</span>
+      <p className="mt-4 text-sm text-muted-foreground" style={{ animation: "vault-count 7s infinite both" }}>
+        3 files uploaded. <span className="font-semibold text-foreground">2 stored.</span>
       </p>
     </div>
   );
@@ -66,15 +66,15 @@ function VaultAnimation() {
 // ---- a still of the app, drawn with the app's own styles ----
 
 const PREVIEW_FILES: { name: string; meta: string; kind: FileKind; art?: string; public?: boolean }[] = [
-  { name: "hero-banner.png", meta: "184 KB · 2 hours ago", kind: "image", art: "linear-gradient(135deg, oklch(0.46 0.095 164), oklch(0.83 0.09 165))" },
+  { name: "hero-banner.png", meta: "184 KB · 2 hours ago", kind: "image", art: "linear-gradient(135deg, oklch(0.52 0.225 264), oklch(0.8 0.11 250))" },
   { name: "Q3-board-deck.pdf", meta: "3.2 MB · yesterday", kind: "document", public: true },
-  { name: "team-offsite.png", meta: "212 KB · 3 days ago", kind: "image", art: "linear-gradient(160deg, oklch(0.4 0.09 255), oklch(0.8 0.08 240))" },
+  { name: "team-offsite.png", meta: "212 KB · 3 days ago", kind: "image", art: "linear-gradient(160deg, oklch(0.6 0.16 30), oklch(0.86 0.1 75))" },
   { name: "design-assets.zip", meta: "9 MB · last week", kind: "archive" },
 ];
 
 function AppPreview() {
   return (
-    <div className="overflow-hidden rounded-2xl border bg-background shadow-2xl shadow-black/25" aria-hidden="true">
+    <div className="overflow-hidden rounded-2xl border bg-background shadow-2xl shadow-primary/15" aria-hidden="true">
       <div className="flex items-center gap-1.5 border-b bg-muted/60 px-4 py-2.5">
         <span className="size-2.5 rounded-full bg-foreground/15" />
         <span className="size-2.5 rounded-full bg-foreground/15" />
@@ -245,9 +245,8 @@ export function LandingPage() {
 
   return (
     <div className="min-h-svh">
-      {/* ---- hero ---- */}
-      <div className="dark relative isolate overflow-hidden bg-ink text-ink-foreground">
-        <div className="hatch-texture pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
+      {/* ---- hero: a flat tint of the brand colour, not a dark band ---- */}
+      <div className="bg-primary-soft">
         <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
           <Logo className="text-lg" />
           <nav className="flex items-center gap-1" aria-label="Account">
@@ -271,10 +270,10 @@ export function LandingPage() {
 
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-10 pb-40 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:pt-16 lg:pb-48">
           <div>
-            <h1 className="text-5xl leading-[1.02] font-semibold tracking-tight text-balance sm:text-6xl lg:text-7xl">
+            <h1 className="text-5xl leading-[1.02] font-semibold text-balance sm:text-6xl lg:text-7xl">
               A file vault that never stores the same file twice.
             </h1>
-            <p className="mt-6 max-w-xl text-lg text-ink-foreground/75">
+            <p className="mt-6 max-w-xl text-lg text-muted-foreground">
               ByteSafe identifies every file by its contents. Identical files share one copy on disk, and you decide
               exactly who can open each one.
             </p>
@@ -283,13 +282,13 @@ export function LandingPage() {
                 {user ? "Open my vault" : "Create a free account"}
               </Link>
               {!user && demo.available && (
-                <Button size="lg" variant="outline" className="h-11 px-5 text-base" disabled={demo.busy} onClick={demo.enter}>
+                <Button size="lg" variant="outline" className="h-11 bg-background px-5 text-base" disabled={demo.busy} onClick={demo.enter}>
                   {demo.busy ? "Opening the demo…" : "Look around the demo"}
                 </Button>
               )}
             </div>
             {!user && demo.available && (
-              <p className="mt-3 text-sm text-ink-foreground/60">The demo is a shared account filled with sample files. No sign-up needed.</p>
+              <p className="mt-3 text-sm text-muted-foreground">The demo is a shared account filled with sample files. No sign-up needed.</p>
             )}
           </div>
           <VaultAnimation />
@@ -350,16 +349,26 @@ export function LandingPage() {
         </section>
 
         <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
-          <div className="dark relative isolate overflow-hidden rounded-3xl bg-ink px-6 py-14 text-center text-ink-foreground sm:px-12">
+          <div className="relative isolate overflow-hidden rounded-3xl bg-primary px-6 py-14 text-center text-primary-foreground sm:px-12">
             <div className="hatch-texture pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
             <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Put your first file in the vault</h2>
-            <p className="mx-auto mt-3 max-w-md text-ink-foreground/75">Free to use. Your files stay private until you share them.</p>
+            <p className="mx-auto mt-3 max-w-md text-primary-foreground/80">Free to use. Your files stay private until you share them.</p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <Link to={user ? "/home" : "/signup"} className={buttonVariants({ size: "lg", className: "h-11 px-5 text-base" })}>
+              {/* On the cobalt block the main button is white, so it stays the strongest thing there. */}
+              <Link
+                to={user ? "/home" : "/signup"}
+                className={buttonVariants({ size: "lg", className: "h-11 bg-white px-5 text-base text-primary hover:bg-white/90" })}
+              >
                 {user ? "Open my vault" : "Create a free account"}
               </Link>
               {!user && demo.available && (
-                <Button size="lg" variant="outline" className="h-11 px-5 text-base" disabled={demo.busy} onClick={demo.enter}>
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="h-11 border-white/40 bg-transparent px-5 text-base text-primary-foreground hover:bg-white/10 hover:text-primary-foreground"
+                  disabled={demo.busy}
+                  onClick={demo.enter}
+                >
                   Look around the demo
                 </Button>
               )}

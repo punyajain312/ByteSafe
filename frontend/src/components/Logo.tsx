@@ -14,10 +14,16 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Logo({ className }: { className?: string }) {
+interface LogoProps {
+  className?: string;
+  /** Use on the brand-coloured panel, where a blue mark would vanish. */
+  onBrand?: boolean;
+}
+
+export function Logo({ className, onBrand }: LogoProps) {
   return (
     <span className={cn("inline-flex items-center gap-2 font-semibold tracking-tight", className)}>
-      <LogoMark className="text-primary" />
+      <LogoMark className={onBrand ? undefined : "text-primary"} />
       ByteSafe
     </span>
   );
