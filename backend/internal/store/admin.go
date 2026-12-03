@@ -176,6 +176,21 @@ func (s *Store) DeleteUser(ctx context.Context, userID string) (unusedHashes []s
 			return err
 		}
 
+		// Copies of this user's files that were shared with other people go
+		// with the account, the same as when a single file is deleted.
+		if _, err := tx.ExecContext(ctx, `
+            WITH removed AS (
+                DELETE FROM files
+                WHERE shared_from IN (SELECT id FROM files WHERE user_id = $1)
+                RETURNING blob_id
+            )
+            UPDATE file_blobs b SET ref_count = b.ref_count - held.n
+            FROM (SELECT blob_id, COUNT(*) AS n FROM removed GROUP BY blob_id) held
+            WHERE b.id = held.blob_id
+        `, userID); err != nil {
+			return err
+		}
+
 		// Give back every blob reference this user's files hold. Deleting the
 		// user cascades to their files, but a cascade knows nothing about
 		// ref_count, so that has to be done here first.

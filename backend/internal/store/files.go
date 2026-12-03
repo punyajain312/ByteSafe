@@ -167,18 +167,40 @@ func (s *Store) DeleteFile(ctx context.Context, userID, fileID string) (unusedHa
 	return unusedHash, err
 }
 
-// deleteFileTx deletes one file row and drops one reference from its blob.
-// If that was the last reference, the blob row is deleted too and its hash is
-// returned so the caller can remove the bytes from disk after the commit.
+// deleteFileTx deletes one file and everything that hangs off it, then gives
+// back the blob references that were held.
+//
+// Deleting a file a person owns also removes the copies they shared with
+// other people: access ends for everyone at the same moment. Its public link
+// and share records go too (the database cascades those). Deleting a copy
+// that was shared with you removes only your copy.
+//
+// If the last reference to the blob is gone, the blob row is deleted and its
+// hash returned, so the caller can remove the bytes after the commit.
 // ownerID nil means "any owner" and is used only by admin moderation.
 func deleteFileTx(ctx context.Context, tx *sql.Tx, fileID string, ownerID *string) (unusedHash string, err error) {
+	// Lock the file first. This both checks ownership and stops a share from
+	// being created while the file is on its way out.
 	var blobID string
 	err = tx.QueryRowContext(ctx, `
-        DELETE FROM files WHERE id = $1 AND ($2::uuid IS NULL OR user_id = $2::uuid)
-        RETURNING blob_id
+        SELECT blob_id FROM files
+        WHERE id = $1 AND ($2::uuid IS NULL OR user_id = $2::uuid)
+        FOR UPDATE
     `, fileID, ownerID).Scan(&blobID)
 	if err != nil {
 		return "", translate(err)
+	}
+
+	// Copies point at the original through shared_from, and always at the
+	// same blob. They must go before the original does: deleting the original
+	// first would clear shared_from and leave them unfindable.
+	res, err := tx.ExecContext(ctx, `DELETE FROM files WHERE shared_from = $1`, fileID)
+	if err != nil {
+		return "", err
+	}
+	copies, _ := res.RowsAffected()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM files WHERE id = $1`, fileID); err != nil {
+		return "", err
 	}
 
 	// The UPDATE takes a row lock on the blob, so two concurrent deletes of
@@ -186,9 +208,9 @@ func deleteFileTx(ctx context.Context, tx *sql.Tx, fileID string, ownerID *strin
 	var refCount int
 	var hash string
 	if err := tx.QueryRowContext(ctx, `
-        UPDATE file_blobs SET ref_count = ref_count - 1
+        UPDATE file_blobs SET ref_count = ref_count - $2
         WHERE id = $1 RETURNING ref_count, hash
-    `, blobID).Scan(&refCount, &hash); err != nil {
+    `, blobID, copies+1).Scan(&refCount, &hash); err != nil {
 		return "", err
 	}
 	if refCount > 0 {

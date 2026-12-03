@@ -60,7 +60,7 @@ export function ShareDialog({ file, onClose }: { file: FileItem | null; onClose:
         <DialogHeader>
           <DialogTitle className="truncate pr-6">Share “{file?.filename}”</DialogTitle>
           <DialogDescription>
-            People you add get their own copy in “Shared with me”. It takes no extra storage.
+            People you add see it in “Shared with me”. It takes no extra storage, and deleting the file removes it for them too.
           </DialogDescription>
         </DialogHeader>
 

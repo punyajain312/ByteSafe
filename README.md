@@ -42,7 +42,7 @@ ON CONFLICT (hash) DO UPDATE SET ref_count = file_blobs.ref_count + 1
 RETURNING id, (xmax = 0)   -- true only if this statement inserted the row
 ```
 
-Sharing with a person reuses the same idea: the recipient gets their own `files` row pointing at the same blob, so a share costs no storage.
+Sharing with a person reuses the same idea: the recipient gets their own `files` row pointing at the same blob, so a share costs no storage. Deleting the original removes those rows too, along with its public link, so access ends for everyone at once.
 
 ## Thumbnails
 
@@ -220,4 +220,3 @@ Backend variables are documented in `backend/.env.example`. The two required one
 - A direct caller who forges their client address gets the looser per-peer budget (20 times a normal client's) rather than the normal one. Closing that fully needs a secret header added by the frontend host, so the API can tell the two paths apart.
 - Downloads and previews of your own files are loaded into browser memory, which is fine at the 25 MB limit but would not suit very large files.
 - There is no email verification or password reset, since both need an email service.
-- Deleting an original file does not remove copies already shared with other people.

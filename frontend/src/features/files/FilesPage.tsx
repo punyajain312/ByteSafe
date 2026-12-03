@@ -537,7 +537,7 @@ export function FilesPage({ scope }: { scope: "owned" | "shared" }) {
         }
         description={
           owned
-            ? "This can't be undone. Public links to these files stop working. People you shared them with keep their copies."
+            ? "This can't be undone. Public links stop working, and anyone you shared these with loses access."
             : "They'll be removed from your files. The owner's copies are not affected."
         }
         confirmLabel={deleting?.length === 1 ? (owned ? "Delete file" : "Remove file") : `${owned ? "Delete" : "Remove"} ${deleting?.length ?? 0} files`}

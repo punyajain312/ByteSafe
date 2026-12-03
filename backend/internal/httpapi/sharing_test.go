@@ -165,10 +165,28 @@ func TestShareWithSpecificUser(t *testing.T) {
 	eq(t, "blob ref_count after revoke", a.count(`SELECT ref_count FROM file_blobs`), 1)
 	a.req("DELETE", "/files/"+id+"/shares").as(alice.Token).do().expect("revoke without email", http.StatusBadRequest)
 
-	// If bob keeps a copy and alice deletes her original, bob's copy survives.
+	// Deleting the original ends access for everyone it was shared with, and
+	// the bytes go once nobody holds them.
 	share(alice.Token, id, "bob@example.com").expect("share again", http.StatusNoContent)
-	a.req("DELETE", "/files/"+id).as(alice.Token).do().expect("owner deletes original", http.StatusNoContent)
-	eq(t, "blobs on disk while bob holds a copy", a.blobsOnDisk(), 1)
-	a.req("DELETE", "/files/"+a.files(bob.Token, "").Items[0].ID).as(bob.Token).do().expect("recipient deletes copy", http.StatusNoContent)
-	eq(t, "blobs on disk after the last copy is deleted", a.blobsOnDisk(), 0)
+	share(alice.Token, id, "carol@example.com").expect("share with a second person", http.StatusNoContent)
+	a.req("PUT", "/files/"+id+"/public").as(alice.Token).do().expect("publish", http.StatusOK)
+	eq(t, "blob ref_count with two copies out", a.count(`SELECT ref_count FROM file_blobs`), 3)
+	bobsCopy := a.files(bob.Token, "").Items[0].ID
+
+	a.req("DELETE", "/files/"+id).as(alice.Token).do().expect("owner deletes the original", http.StatusNoContent)
+	eq(t, "bob's files after the original is deleted", a.files(bob.Token, "").Total, 0)
+	eq(t, "carol's files after the original is deleted", a.files(carol.Token, "").Total, 0)
+	a.req("GET", "/files/"+bobsCopy+"/download").as(bob.Token).do().expect("recipient's old copy", http.StatusNotFound)
+	eq(t, "share records", a.count(`SELECT COUNT(*) FROM file_shares`), 0)
+	eq(t, "public links", a.count(`SELECT COUNT(*) FROM public_files`), 0)
+	eq(t, "blob rows", a.count(`SELECT COUNT(*) FROM file_blobs`), 0)
+	eq(t, "blobs on disk", a.blobsOnDisk(), 0)
+
+	// A recipient removing their own copy does not touch the owner's file.
+	id2 := a.upload(alice.Token, "second.txt", content)
+	share(alice.Token, id2, "bob@example.com").expect("share", http.StatusNoContent)
+	a.req("DELETE", "/files/"+a.files(bob.Token, "").Items[0].ID).as(bob.Token).do().expect("recipient removes their copy", http.StatusNoContent)
+	eq(t, "owner still has the file", a.files(alice.Token, "").Total, 1)
+	eq(t, "blob ref_count after the copy is removed", a.count(`SELECT ref_count FROM file_blobs`), 1)
+	a.req("GET", "/files/"+id2+"/download").as(alice.Token).do().expect("owner can still download", http.StatusOK)
 }

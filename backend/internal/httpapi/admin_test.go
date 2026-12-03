@@ -82,6 +82,10 @@ func TestAdminDeleteUserReleasesStorage(t *testing.T) {
 	a.upload(bob.Token, "bob-also-has-it.txt", []byte("same content"))
 	a.upload(alice.Token, "only-alice.txt", []byte("unique to alice"))
 	a.req("PUT", "/files/"+shared+"/public").as(alice.Token).do().expect("publish", http.StatusOK)
+	carol := a.signup("carol")
+	only := a.files(alice.Token, "?q=only-alice").Items[0].ID
+	a.req("POST", "/files/"+only+"/shares").as(alice.Token).json(map[string]string{"email": "carol@example.com"}).do().expect("share with carol", http.StatusNoContent)
+	eq(t, "carol's files before", a.files(carol.Token, "").Total, 1)
 	admin := a.admin()
 	eq(t, "blobs before", a.blobsOnDisk(), 2)
 
@@ -95,6 +99,7 @@ func TestAdminDeleteUserReleasesStorage(t *testing.T) {
 	eq(t, "surviving ref_count", a.count(`SELECT ref_count FROM file_blobs`), 1)
 	eq(t, "public rows", a.count(`SELECT COUNT(*) FROM public_files`), 0)
 	eq(t, "bob keeps his file", a.files(bob.Token, "").Total, 1)
+	eq(t, "copies alice shared go with her account", a.files(carol.Token, "").Total, 0)
 
 	// Her access token is still within its lifetime but her account is gone.
 	a.req("GET", "/me").as(alice.Token).do().expect("deleted user's token", http.StatusNotFound)
